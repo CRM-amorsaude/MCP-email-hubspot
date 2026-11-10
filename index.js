@@ -4,6 +4,7 @@ import { z } from "zod";
 import axios from "axios";
 import express from "express";
 import FormData from "form-data";
+import sharp from "sharp";
 
 const HUBSPOT_TOKEN = process.env.HUBSPOT_TOKEN;
 const SLACK_WEBHOOK_URL = process.env.SLACK_WEBHOOK_URL;
@@ -211,6 +212,37 @@ function gerarHtmlFooter(utm_campaign) {
 `.trim();
 }
 
+// ─── Helper: subir buffer para o HubSpot File Manager ────────────────────────
+async function subirParaHubspot(buffer, nome_arquivo, pasta, contentType = "image/png") {
+  const form = new FormData();
+  form.append("file", buffer, { filename: nome_arquivo, contentType });
+  form.append("folderPath", `/${pasta}`);
+  form.append("options", JSON.stringify({
+    access: "PUBLIC_NOT_INDEXABLE", overwrite: true,
+    duplicateValidationStrategy: "NONE", duplicateValidationScope: "ENTIRE_PORTAL",
+  }));
+  const res = await axios.post("https://api.hubapi.com/files/v3/files", form, {
+    headers: { Authorization: `Bearer ${HUBSPOT_TOKEN}`, ...form.getHeaders() },
+    maxBodyLength: Infinity, timeout: 60000,
+  });
+  return res.data;
+}
+
+// ─── Helper: detectar fundo branco opaco (problema no modo noturno) ──────────
+async function checarFundoBranco(buffer) {
+  try {
+    const { data, info } = await sharp(buffer).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const { width: w, height: h, channels: c } = info;
+    const px = (x, y) => { const i = (y * w + x) * c; return [data[i], data[i + 1], data[i + 2], data[i + 3]]; };
+    const cantos = [px(0, 0), px(w - 1, 0), px(0, h - 1), px(w - 1, h - 1)];
+    const brancos = cantos.filter(([r, g, b, a]) => a > 250 && Math.min(r, g, b) > 245).length;
+    return brancos >= 3 ? "ALERTA: fundo branco opaco detectado. Se for ícone ou elemento solto, vai aparecer no modo noturno." : null;
+  } catch (e) {
+    console.warn("[checarFundoBranco] não foi possível analisar:", e.message);
+    return null;
+  }
+}
+
 // ─── Helper: clonar template e retornar dados completos ──────────────────────
 async function clonarTemplate(nome) {
   const TEMPLATE_ID = process.env.HUBSPOT_TEMPLATE_ID || "213359251380";
@@ -245,7 +277,7 @@ function aplicarUtm(widgets, utm_campaign) {
 }
 
 // ─── MCP Server ───────────────────────────────────────────────────────────────
-const server = new McpServer({ name: "hubspot-email-mcp", version: "4.0.0" });
+const server = new McpServer({ name: "hubspot-email-mcp", version: "4.1.0" });
 
 // ── Tool 1: montar_email_hibrido ──────────────────────────────────────────────
 server.tool(
@@ -259,7 +291,9 @@ server.tool(
 
    FLUXO QUE O CLAUDE DEVE SEGUIR:
    1. Analisar o design do Figma (get_design_context)
-   2. Fazer upload de todos os assets via upload_asset
+   2. Fazer upload de todos os assets via exportar_figma_para_hubspot (nunca download_assets do MCP do Figma,
+      que pode achatar a transparência em branco). Ícones e elementos soltos: exportar a camada do
+      elemento, nunca o frame com fundo. Se a resposta trouxer "aviso", parar e informar o usuário.
    3. Para cada elemento visual do Figma, escolher o widget_key mais adequado
    4. Montar o array de blocos na ORDEM do design (de cima para baixo)
    5. NÃO incluir footer_fixo nos blocos — ele é adicionado automaticamente
@@ -617,22 +651,53 @@ server.tool(
       });
       const fileBuffer = Buffer.from(downloadRes.data);
       const contentType = downloadRes.headers["content-type"] || "image/png";
-      const form = new FormData();
-      form.append("file", fileBuffer, { filename: nome_arquivo, contentType });
-      form.append("folderPath", `/${pasta}`);
-      form.append("options", JSON.stringify({
-        access: "PUBLIC_NOT_INDEXABLE", overwrite: true,
-        duplicateValidationStrategy: "NONE", duplicateValidationScope: "ENTIRE_PORTAL",
-      }));
-      const uploadRes = await axios.post("https://api.hubapi.com/files/v3/files", form, {
-        headers: { Authorization: `Bearer ${HUBSPOT_TOKEN}`, ...form.getHeaders() },
-        maxBodyLength: Infinity, timeout: 60000,
-      });
-      const { id: fileId, url: fileUrl, name } = uploadRes.data;
+      const { id: fileId, url: fileUrl, name } = await subirParaHubspot(fileBuffer, nome_arquivo, pasta, contentType);
+      const aviso = contentType.includes("png") ? await checarFundoBranco(fileBuffer) : null;
       console.log(`[upload_asset] ✅ ${fileUrl}`);
-      return { content: [{ type: "text", text: JSON.stringify({ sucesso: true, fileId, nome: name, url_publica: fileUrl }, null, 2) }] };
+      return { content: [{ type: "text", text: JSON.stringify({ sucesso: true, fileId, nome: name, url_publica: fileUrl, aviso }, null, 2) }] };
     } catch (err) {
       return { content: [{ type: "text", text: `❌ Erro upload: ${err.response?.data?.message || err.message}` }], isError: true };
+    }
+  }
+);
+
+// ── Tool 6b: exportar_figma_para_hubspot ─────────────────────────────────────
+server.tool(
+  "exportar_figma_para_hubspot",
+  `Exporta um nó do Figma pela API REST (mesmo resultado do botão Export do Figma, preserva transparência)
+   e sobe no HubSpot File Manager. USE ESTA TOOL para os assets de e-mail em vez do download_assets
+   do MCP do Figma. Para ícones e elementos soltos, passe o node_id da própria camada, nunca o frame
+   que a envolve. Com overwrite ativo, reenviar o mesmo nome e pasta mantém a URL e atualiza rascunhos.
+   Se a resposta trouxer "aviso", informe o usuário antes de montar o e-mail.`,
+  {
+    file_key: z.string().describe("fileKey da URL do Figma (trecho depois de /design/)"),
+    node_id: z.string().describe("ID do nó, ex: 6916:217 ou 6916-217"),
+    nome_arquivo: z.string().describe("Nome do arquivo com extensão .png"),
+    pasta: z.string().optional().default("crm-emails"),
+    escala: z.number().optional().default(2).describe("Escala do export (padrão 2x)"),
+  },
+  async ({ file_key, node_id, nome_arquivo, pasta, escala }) => {
+    try {
+      if (!process.env.FIGMA_TOKEN) throw new Error("FIGMA_TOKEN não definido no servidor");
+      const id = node_id.replace(/-/g, ":");
+      console.log(`[exportar_figma_para_hubspot] exportando ${file_key} / ${id} @${escala}x`);
+      const exp = await axios.get(`https://api.figma.com/v1/images/${file_key}`, {
+        params: { ids: id, format: "png", scale: escala },
+        headers: { "X-Figma-Token": process.env.FIGMA_TOKEN },
+        timeout: 60000,
+      });
+      const imgUrl = exp.data?.images?.[id];
+      if (!imgUrl) throw new Error(`Figma não retornou imagem para ${id}: ${JSON.stringify(exp.data?.err || exp.data)}`);
+      const img = await axios.get(imgUrl, { responseType: "arraybuffer", timeout: 30000 });
+      const buffer = Buffer.from(img.data);
+      const { id: fileId, url, name } = await subirParaHubspot(buffer, nome_arquivo, pasta, "image/png");
+      const aviso = await checarFundoBranco(buffer);
+      console.log(`[exportar_figma_para_hubspot] ✅ ${url}${aviso ? " ⚠️ " + aviso : ""}`);
+      return { content: [{ type: "text", text: JSON.stringify({ sucesso: true, fileId, nome: name, url_publica: url, aviso }, null, 2) }] };
+    } catch (err) {
+      const detail = err.response?.data?.err || err.response?.data?.message || err.message;
+      console.error("[exportar_figma_para_hubspot] ❌", detail);
+      return { content: [{ type: "text", text: `❌ Erro export: ${typeof detail === "string" ? detail : JSON.stringify(detail)}` }], isError: true };
     }
   }
 );
@@ -711,7 +776,7 @@ const OAUTH_CLIENT_ID = process.env.OAUTH_CLIENT_ID || "amorsaude-client-id";
 const OAUTH_CLIENT_SECRET = process.env.OAUTH_CLIENT_SECRET || "amorsaude-client-secret";
 const authCodes = new Map();
 
-app.get("/", (_req, res) => res.json({ name: "hubspot-email-mcp", version: "4.0.0", status: "ok" }));
+app.get("/", (_req, res) => res.json({ name: "hubspot-email-mcp", version: "4.1.0", status: "ok" }));
 
 app.get("/.well-known/oauth-authorization-server", (_req, res) => res.json({
   issuer: BASE_URL,
@@ -771,12 +836,12 @@ app.post("/mcp", async (req, res) => {
   await transport.handleRequest(req, res, req.body);
 });
 
-app.get("/mcp", (_req, res) => res.json({ name: "hubspot-email-mcp", version: "4.0.0" }));
-app.get("/health", (_req, res) => res.json({ status: "ok", version: "4.0.0" }));
+app.get("/mcp", (_req, res) => res.json({ name: "hubspot-email-mcp", version: "4.1.0" }));
+app.get("/health", (_req, res) => res.json({ status: "ok", version: "4.1.0" }));
 
 app.listen(PORT, () => {
-  console.log(`✅ HubSpot MCP v4.0.0 rodando na porta ${PORT}`);
+  console.log(`✅ HubSpot MCP v4.1.0 rodando na porta ${PORT}`);
   console.log(`   Template base: ${process.env.HUBSPOT_TEMPLATE_ID || "213359251380"}`);
-  console.log(`   Tools: montar_email_hibrido, inspecionar_secoes, inspecionar_widgets, listar_emails, atualizar_email_rascunho, upload_asset, debug_email_raw, notificar_crm`);
+  console.log(`   Tools: montar_email_hibrido, inspecionar_secoes, inspecionar_widgets, listar_emails, atualizar_email_rascunho, upload_asset, exportar_figma_para_hubspot, debug_email_raw, notificar_crm`);
   console.log(`   Widgets: ${Object.keys(TEMPLATE_WIDGETS).join(", ")}`);
 });
