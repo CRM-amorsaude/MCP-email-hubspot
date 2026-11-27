@@ -1,114 +1,121 @@
-# HubSpot Email MCP — AmorSaúde v3.0.0
+# HubSpot Email MCP — AmorSaúde v4.2.0
 
-Servidor MCP para criação de e-mails de marketing no HubSpot usando **HTML Híbrido**:
-clona o template base preservando header e footer, e monta o miolo com blocos independentes
-definidos dinamicamente pelo Claude a partir do Figma.
+Servidor MCP (Node, HTTP streamable) usado pelo time de CRM no Claude para:
+
+1. **Criar** e-mails de marketing no HubSpot a partir do Figma: clona o template base e preenche os widgets.
+2. **Inspecionar e corrigir** e-mails já cadastrados: links de CTA, links de imagem, src das imagens e redes sociais. Vale também para e-mails publicados e automatizados usados em workflows.
+
+Deploy: Railway, `https://mcp-email-hubspot-production.up.railway.app/mcp`, com redeploy a cada push na `main`.
 
 ---
 
-## 🛠 Tools disponíveis
+## Tools
+
+### Criação
 
 | Tool | O que faz |
 |---|---|
-| `montar_email_hibrido` | **[PRINCIPAL]** Clona o template, preserva header/footer e monta o miolo com blocos independentes (imagem, rich_text, html, cta) |
-| `inspecionar_secoes` | **[NOVO]** Mapeia as seções flexAreas do e-mail, identificando header, miolo editável e footer |
-| `listar_emails` | Lista e-mails cadastrados, com filtro por estado |
-| `atualizar_email_rascunho` | Atualiza assunto ou nome de um rascunho pelo ID |
-| `inspecionar_widgets` | Retorna estrutura de widgets para diagnóstico |
-| `upload_asset` | Baixa imagem de uma URL (ex: Figma) e sobe para o File Manager do HubSpot |
-| `notificar_crm` | Envia mensagem no Slack com botão direto para o rascunho |
+| `montar_email_hibrido` | **[Principal]** Clona o template base (`HUBSPOT_TEMPLATE_ID`) e preenche os widgets (`banner_hero`, `texto_intro`, `cta_principal`…) com o conteúdo do Figma. Aplica `utm_campaign` nos links com o parâmetro vazio. |
+| `exportar_figma_para_hubspot` | Exporta um nó do Figma pela API REST (preserva a transparência) e sobe no File Manager. Avisa quando o PNG tem fundo branco opaco. |
+| `upload_asset` | Baixa uma imagem de uma URL e sobe no File Manager. |
+| `atualizar_email_rascunho` | Troca o nome ou o assunto de um rascunho. |
+| `notificar_crm` | Manda mensagem no Slack com o botão para o rascunho. |
+
+### Inspeção e atualização de e-mails existentes (v4.2)
+
+| Tool | O que faz |
+|---|---|
+| `inspecionar_links` | Lista todos os links e imagens do e-mail, cada um com um `link_id` (ex.: `module_123#2`), o tipo, o texto ou alt, a URL, as UTMs separadas e alertas. |
+| `atualizar_links` | Troca URLs de links ou o `src` de imagens. Modo `previa` (padrão) ou `aplicar`. |
+| `substituir_imagem` | Exporta a imagem nova (Figma ou URL), sobe no File Manager e troca o `src` no e-mail. Também pode trocar o alt e o link de clique. Recalcula a altura das imagens de módulo. |
+
+### Diagnóstico
+
+`inspecionar_secoes`, `inspecionar_widgets`, `debug_email_raw`, `listar_emails`.
 
 ---
 
-## 🔄 Fluxo completo no Claude (Figma → HubSpot)
+## Como funciona a atualização de links e imagens
+
+**Tipos que `inspecionar_links` reconhece:**
+
+| Tipo | Onde está no e-mail |
+|---|---|
+| `cta` | Módulo de botão nativo (`destination`) ou `<a>` com estilo de botão dentro de HTML |
+| `link_imagem` | `link` de um módulo de imagem, ou `<a>` que envolve um `<img>` |
+| `link_texto` | `<a>` comum dentro de rich text |
+| `link_social` | URLs do módulo de redes sociais |
+| `imagem_src` | `img.src` de um módulo ou `<img src>` dentro de HTML. O campo `link_da_imagem` aponta para o link de clique dessa imagem. |
+
+**Regras de segurança:**
+- Sempre rodar `previa` antes de `aplicar`, com confirmação do usuário entre os dois.
+- `link_id` troca exatamente uma ocorrência. Mandar junto `url_atual` funciona como trava: se o link mudou desde a inspeção, nada é gravado.
+- `url_atual` sem `link_id` troca todas as ocorrências daquela URL (dá para restringir com `widget_key`).
+- O HTML nunca é reescrito: só o trecho da URL muda, e o `&amp;` original é preservado.
+- Links que são só um token HubL (`{{ unsubscribe_link }}` etc.) ficam marcados como **protegidos** e não podem ser alterados.
+- Links com personalização (`{{ contact.firstname }}` dentro da URL) podem ser alterados. A URL nova é gravada exatamente como foi enviada.
+- Depois de gravar, a tool relê o e-mail e confere cada alvo (`conferencia.ok`).
+- `substituir_imagem` só sobe arquivo no modo `aplicar`. Se o nome do arquivo novo for igual ao da imagem atual, a tool avisa: o overwrite trocaria a imagem em **todos** os e-mails que a usam.
+
+**E-mails publicados e automatizados (workflows):**
+- A alteração vai para a versão de **rascunho** do e-mail (`PATCH /marketing/v3/emails/{id}/draft`). A versão no ar continua igual até alguém publicar.
+- Para publicar: botão **Atualizar** no editor do HubSpot (`editUrl`), ou `publicar=true`, que chama `POST /marketing/v3/emails/{id}/publish`. Esse endpoint exige Marketing Hub Enterprise ou o add-on transacional.
+- `publicar=true` só é aceito para `AUTOMATED_EMAIL`. Num `BATCH_EMAIL`, publicar dispara o envio.
+- Se o e-mail publicado já tinha alterações não publicadas no rascunho, a tool avisa, porque elas também entram ao publicar.
+- Para desfazer antes de publicar: `POST /marketing/v3/emails/{id}/draft/reset`.
+
+**Limitação:** e-mails do template codificado (`/amorsaude-base-template.html`) não têm seções arrastáveis. Neles, todos os widgets são listados, e links escritos direto no arquivo do template (Design Manager) não aparecem.
+
+### Fluxo sugerido no Claude
 
 ```
-1. Claude lê o template no Figma via MCP Figma (get_design_context)
-2. Claude identifica os blocos do miolo: banner, texto, serviços, CTA, etc.
-3. Para cada asset (imagens, ícones, GIFs): Claude chama upload_asset → recebe URL permanente
-4. Claude monta o array de blocos com o tipo correto para cada elemento:
-   - Banner principal        → tipo: "imagem"      (módulo nativo)
-   - Saudação + texto        → tipo: "rich_text"   (suporta {{ contact.firstname }})
-   - Lista de serviços/ícones → tipo: "html"        (módulo HTML livre)
-   - Botão de agendamento    → tipo: "cta"         (módulo nativo com rastreamento)
-   - Layout 2 colunas        → tipo: "html"        (tabela HTML)
-   - Badges de especialidades → tipo: "html"        (HTML com bordas)
-5. Claude chama montar_email_hibrido → header/footer preservados, miolo montado
-6. Claude chama notificar_crm → time notificado no Slack
+inspecionar_links(email_id)                                  → localizar o link_id
+atualizar_links(email_id, alteracoes=[{link_id, url_atual, url_nova}])          → prévia
+  ↳ usuário confirma
+atualizar_links(..., modo="aplicar")                         → grava e confere
+substituir_imagem(email_id, link_id, figma_file_key, figma_node_id, nome_arquivo, modo="aplicar")
 ```
 
 ---
 
-## 🔒 Módulos protegidos (header e footer)
-
-Esses widgets nunca são modificados pelo fluxo híbrido:
-
-```
-module_16491575998179   — banner/imagem header
-module_16582585915422   — imagem secundária/logo header
-module_17435010851881   — HTML auxiliar header
-module_17750683168462   — CTA botão 1
-module_17750683168463   — CTA botão 2
-module_17750683168464   — CTA botão 3
-module_17750683168465   — CTA botão 4
-module_17437663382712   — redes sociais header
-module_17437663465645   — redes sociais footer
-module_164915764846218  — footer legal
-```
-
----
-
-## 📦 Tipos de bloco suportados por montar_email_hibrido
-
-| Tipo | Módulo HubSpot | Quando usar |
-|---|---|---|
-| `imagem` | Nativo `@hubspot/email_image` | Banner principal, fotos, qualquer imagem full-width |
-| `rich_text` | Nativo `@hubspot/rich_text` | Texto corrido, saudação com `{{ contact.firstname }}`, parágrafos |
-| `html` | HTML livre (sem path) | Blocos complexos: serviços+checks, 2 colunas, badges, layouts customizados |
-| `cta` | Nativo `@hubspot/email_button` | Botões de ação com rastreamento automático de cliques |
-
----
-
-## ⚙️ Variáveis de ambiente
+## Variáveis de ambiente
 
 | Variável | Obrigatória | Descrição |
 |---|---|---|
-| `HUBSPOT_TOKEN` | ✅ Sim | Token do Private App (scopes: `content`, `files`) |
-| `SLACK_WEBHOOK_URL` | ✅ Sim | Webhook URL do canal Slack do time de CRM |
-| `FIGMA_TOKEN` | ⚠️ Recomendado | Personal Access Token do Figma |
-| `HUBSPOT_TEMPLATE_ID` | ❌ Não | ID do template base (padrão: 212982428723) |
-| `HUBSPOT_ACCOUNT_ID` | ❌ Não | ID da conta HubSpot (padrão: 5338832) |
-| `HUBSPOT_BUSINESS_UNIT_ID` | ❌ Não | ID da business unit (padrão: 255144) |
-| `PORT` | ❌ Não | Porta do servidor (padrão: 3000) |
+| `HUBSPOT_TOKEN` | Sim | Token do Private App. Escopos: `content`, `files`, `marketing-email` (e `transactional-email` para publicar) |
+| `MCP_SECRET` | Sim (produção) | Bearer aceito em `/mcp` |
+| `OAUTH_CLIENT_ID` / `OAUTH_CLIENT_SECRET` | Sim (produção) | Credenciais do fluxo OAuth do conector no Claude |
+| `SLACK_WEBHOOK_URL` | Para `notificar_crm` | Webhook do canal do CRM |
+| `FIGMA_TOKEN` | Para Figma | Personal Access Token do Figma |
+| `HUBSPOT_TEMPLATE_ID` | Não | Template base (padrão `213359251380`) |
+| `HUBSPOT_ACCOUNT_ID` | Não | Portal (padrão `5338832`) |
+| `HUBSPOT_BUSINESS_UNIT_ID` | Não | Marca (padrão `255144`, AmorSaúde) |
+| `PORT` | Não | Porta (padrão `3000`) |
 
 ---
 
-## 🚀 Deploy
+## Estrutura
 
-```bash
-git add .
-git commit -m "feat: v3.0.0 — montar_email_hibrido substitui criar_email_rascunho"
-git push
 ```
-O Render faz o redeploy automaticamente.
+index.js   servidor HTTP + OAuth + tools
+links.js   extração e substituição de links/imagens (funções puras, sem API)
+```
 
----
-
-## 🧪 Teste local
+## Teste local
 
 ```bash
 npm install
-export HUBSPOT_TOKEN=seu_token
-export SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...
-npm start
+HUBSPOT_TOKEN=... MCP_SECRET=teste PORT=3000 npm start
+curl http://localhost:3000/health   # {"status":"ok","version":"4.2.0"}
 
-# Health check
-curl http://localhost:3000/health
-# → {"status":"ok","server":"hubspot-email-mcp","version":"3.0.0"}
-
-# Inspecionar seções do template base
-curl -X POST http://localhost:3000/mcp \
-  -H "Authorization: Bearer amorsaude-mcp-secret" \
-  -H "Content-Type: application/json" \
-  -d '{"method":"tools/call","params":{"name":"inspecionar_secoes","arguments":{"email_id":"212982428723"}}}'
+curl -s -X POST http://localhost:3000/mcp \
+  -H "Authorization: Bearer teste" -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"inspecionar_links","arguments":{"email_id":"<ID>"}}}'
 ```
+
+## Histórico
+
+- **4.2.0**: `inspecionar_links`, `atualizar_links` e `substituir_imagem`, com suporte a e-mails publicados e automatizados.
+- **4.1.0**: `exportar_figma_para_hubspot` e checagem de fundo branco.
+- **4.0.0**: footer como widget `footer_fixo`, UTMs automáticas.

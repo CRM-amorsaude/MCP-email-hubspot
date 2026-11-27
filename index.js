@@ -5,6 +5,11 @@ import axios from "axios";
 import express from "express";
 import FormData from "form-data";
 import sharp from "sharp";
+import {
+  extrairLinks, resumoItem, aplicarOperacoes, resolverAlvos, urlValida, avisosDaUrlNova, normalizarUrl,
+} from "./links.js";
+
+const VERSION = "4.2.0";
 
 const HUBSPOT_TOKEN = process.env.HUBSPOT_TOKEN;
 const SLACK_WEBHOOK_URL = process.env.SLACK_WEBHOOK_URL;
@@ -277,7 +282,7 @@ function aplicarUtm(widgets, utm_campaign) {
 }
 
 // ─── MCP Server ───────────────────────────────────────────────────────────────
-const server = new McpServer({ name: "hubspot-email-mcp", version: "4.1.0" });
+const server = new McpServer({ name: "hubspot-email-mcp", version: VERSION });
 
 // ── Tool 1: montar_email_hibrido ──────────────────────────────────────────────
 server.tool(
@@ -765,6 +770,331 @@ server.tool(
   }
 );
 
+// ═══ v4.2 — Inspeção e atualização de links/imagens em e-mails existentes ═══
+
+const EMAILS = "/marketing/v3/emails";
+const ACCOUNT_ID = () => process.env.HUBSPOT_ACCOUNT_ID || "5338832";
+const editUrlDe = (id) => `https://app.hubspot.com/email/${ACCOUNT_ID()}/edit/${id}/content`;
+
+// JSON estável para comparar versão publicada x rascunho: ordena chaves e ignora
+// campos null (a API devolve "campo: null" numa versão e omite o campo na outra)
+const estavel = (v) =>
+  Array.isArray(v) ? `[${v.map(estavel).join(",")}]`
+  : v && typeof v === "object"
+    ? `{${Object.keys(v).filter((k) => v[k] != null).sort().map((k) => `${JSON.stringify(k)}:${estavel(v[k])}`).join(",")}}`
+  : JSON.stringify(v);
+
+// Lê o e-mail. Se estiver publicado (inclusive automatizado de workflow), lê e grava
+// na versão de rascunho (buffer) — a versão no ar só muda quando for publicada.
+async function lerEmail(email_id) {
+  const { data: atual } = await hs.get(`${EMAILS}/${email_id}`);
+  const publicado = !!atual.isPublished && atual.state !== "DRAFT";
+  if (!publicado) {
+    return { email: atual, conteudo: atual.content, publicado: false, rotaEscrita: `${EMAILS}/${email_id}`, rascunhoPendente: false };
+  }
+  const { data: rascunho } = await hs.get(`${EMAILS}/${email_id}/draft`);
+  return {
+    email: atual,
+    conteudo: rascunho.content,
+    publicado: true,
+    rotaEscrita: `${EMAILS}/${email_id}/draft`,
+    rascunhoPendente: estavel(rascunho.content) !== estavel(atual.content),
+  };
+}
+
+function contextoEmail(leitura) {
+  const e = leitura.email;
+  const avisos = [];
+  if (leitura.publicado && e.type === "BATCH_EMAIL")
+    avisos.push("E-mail único (BATCH) já publicado/enviado: alterar não muda o que já foi entregue.");
+  const temSecoes = Object.values(leitura.conteudo?.flexAreas || {}).some((a) => (a?.sections || []).length);
+  if (!temSecoes)
+    avisos.push(`Template codificado (${leitura.conteudo?.templatePath || "sem seções"}): todos os widgets são listados, e links escritos direto no arquivo do template (Design Manager) não aparecem aqui.`);
+  if (leitura.rascunhoPendente)
+    avisos.push("Este e-mail publicado JÁ tinha alterações não publicadas no rascunho. Ao publicar, elas vão junto.");
+  return {
+    id: e.id,
+    nome: e.name,
+    assunto: e.subject,
+    tipo: e.type,
+    estado: e.state,
+    publicado: leitura.publicado,
+    versao_lida: leitura.publicado ? "rascunho do e-mail publicado (o que será publicado na próxima atualização)" : "rascunho",
+    editUrl: editUrlDe(e.id),
+    avisos: avisos.length ? avisos : undefined,
+  };
+}
+
+// Grava widgets, confere e (opcionalmente) publica
+async function gravarWidgets(email_id, leitura, novosWidgets, esperado, publicar) {
+  await hs.patch(leitura.rotaEscrita, { content: { ...leitura.conteudo, widgets: novosWidgets } });
+
+  // conferência: relê e verifica cada alvo
+  const releitura = await lerEmail(email_id);
+  const itens = extrairLinks(releitura.conteudo, { incluirNaoUsados: true });
+  const falhas = esperado
+    .filter(({ link_id, url }) => itens.find((i) => i.id === link_id)?.url !== normalizarUrl(url))
+    .map(({ link_id, url }) => ({ link_id, esperado: url, encontrado: itens.find((i) => i.id === link_id)?.url ?? null }));
+
+  const out = { gravado: true, conferencia: falhas.length ? { ok: false, falhas } : { ok: true } };
+
+  if (leitura.publicado) {
+    out.situacao = "Alteração salva no RASCUNHO do e-mail publicado. A versão no ar (e nos workflows) só muda depois de publicar.";
+    out.desfazer = `POST ${EMAILS}/${email_id}/draft/reset descarta o rascunho e volta à versão publicada.`;
+    if (publicar) {
+      if (leitura.email.type !== "AUTOMATED_EMAIL") {
+        out.publicacao = { publicado: false, motivo: `Publicação automática só é permitida para AUTOMATED_EMAIL (este é ${leitura.email.type}). Publicar um BATCH_EMAIL dispara envio.` };
+      } else if (falhas.length) {
+        out.publicacao = { publicado: false, motivo: "Conferência falhou; não publiquei. Revise no editor." };
+      } else {
+        try {
+          await hs.post(`${EMAILS}/${email_id}/publish`);
+          out.publicacao = { publicado: true };
+          out.situacao = "Alteração publicada: workflows passam a usar a nova versão nos próximos envios.";
+        } catch (err) {
+          out.publicacao = {
+            publicado: false,
+            motivo: err.response?.data?.message || err.message,
+            como_publicar: "Abra o editUrl e clique em 'Atualizar' (ou 'Publicar') no HubSpot.",
+          };
+        }
+      }
+    } else {
+      out.como_publicar = "Abra o editUrl e clique em 'Atualizar', ou chame de novo com publicar=true.";
+    }
+  } else if (publicar) {
+    out.publicacao = { publicado: false, motivo: "E-mail é rascunho (nunca publicado); nada a publicar." };
+  }
+  return out;
+}
+
+const respostaTexto = (obj, isError = false) => ({ content: [{ type: "text", text: JSON.stringify(obj, null, 2) }], ...(isError ? { isError: true } : {}) });
+const respostaErro = (err, tool) => {
+  const detail = err.response?.data?.message || err.response?.data || err.message;
+  console.error(`[${tool}] ❌`, detail);
+  return { content: [{ type: "text", text: `❌ Erro: ${typeof detail === "string" ? detail : JSON.stringify(detail)}` }], isError: true };
+};
+
+// ── Tool 9: inspecionar_links ─────────────────────────────────────────────────
+server.tool(
+  "inspecionar_links",
+  `Lista todos os links e imagens de um e-mail já cadastrado (rascunho, publicado ou automatizado de workflow):
+   botões CTA (módulo de botão ou <a> estilizado), links de imagem, links de texto, redes sociais e src das imagens.
+   Cada item tem um link_id (ex: "module_123#2") usado por atualizar_links e substituir_imagem.
+   Mostra UTMs separadas e alertas (utm_campaign vazio, http://, link vazio).
+   Links que são só token HubL (unsubscribe etc.) aparecem como protegidos e não podem ser alterados.
+   Em e-mail publicado, lê a versão de RASCUNHO (a que será publicada).`,
+  {
+    email_id: z.string(),
+    tipos: z.array(z.enum(["cta", "link_imagem", "link_texto", "link_social", "imagem_src"])).optional()
+      .describe("Filtrar por tipo. Omitir = todos."),
+    incluir_nao_usados: z.boolean().optional().default(false)
+      .describe("Inclui widgets que existem no e-mail mas não estão em nenhuma seção visível."),
+  },
+  async ({ email_id, tipos, incluir_nao_usados }) => {
+    try {
+      const leitura = await lerEmail(email_id);
+      let itens = extrairLinks(leitura.conteudo, { incluirNaoUsados: incluir_nao_usados });
+      if (tipos?.length) itens = itens.filter((i) => tipos.includes(i.tipo));
+      const porTipo = itens.reduce((acc, i) => ({ ...acc, [i.tipo]: (acc[i.tipo] || 0) + 1 }), {});
+      const alertas = itens.filter((i) => i.alertas.length).map((i) => `${i.id} (${i.tipo}): ${i.alertas.join("; ")}`);
+      return respostaTexto({
+        email: contextoEmail(leitura),
+        totais: { itens: itens.length, por_tipo: porTipo },
+        alertas: alertas.length ? alertas : undefined,
+        links: itens.map(resumoItem),
+      });
+    } catch (err) {
+      return respostaErro(err, "inspecionar_links");
+    }
+  }
+);
+
+// ── Tool 10: atualizar_links ──────────────────────────────────────────────────
+server.tool(
+  "atualizar_links",
+  `Troca URLs de links (CTA, link de imagem, texto, redes sociais) ou o src de imagens em um e-mail existente.
+   FLUXO: 1) inspecionar_links  2) atualizar_links com modo="previa"  3) mostrar o antes/depois ao usuário
+   4) só com confirmação, repetir com modo="aplicar".
+   Cada alteração aponta o alvo por link_id (uma ocorrência; envie também url_atual como trava) ou por url_atual
+   (todas as ocorrências daquela URL, opcionalmente só em widget_key). A URL nova é gravada exatamente como enviada
+   — UTMs não são preenchidas automaticamente.
+   E-mail publicado/automatizado: a alteração vai para o rascunho dele. publicar=true tenta publicar
+   (só AUTOMATED_EMAIL; nunca usar sem o usuário pedir explicitamente).`,
+  {
+    email_id: z.string(),
+    alteracoes: z.array(z.object({
+      link_id: z.string().optional().describe("link_id vindo de inspecionar_links"),
+      url_atual: z.string().optional().describe("URL atual exata. Sozinha: troca todas as ocorrências. Com link_id: trava de segurança."),
+      widget_key: z.string().optional().describe("Restringe a troca por url_atual a um widget"),
+      url_nova: z.string().describe("URL nova completa (https://...), mailto:, tel: ou contendo HubL"),
+    })).min(1),
+    modo: z.enum(["previa", "aplicar"]).optional().default("previa"),
+    publicar: z.boolean().optional().default(false),
+  },
+  async ({ email_id, alteracoes, modo, publicar }) => {
+    try {
+      const leitura = await lerEmail(email_id);
+      const itens = extrairLinks(leitura.conteudo, { incluirNaoUsados: true });
+      const erros = [];
+      const avisos = [];
+      const operacoes = [];
+      const vistos = new Set();
+      for (const alt of alteracoes) {
+        if (!urlValida(alt.url_nova)) { erros.push(`url_nova inválida: "${alt.url_nova}"`); continue; }
+        const { alvos, erro } = resolverAlvos(itens, alt);
+        if (erro) { erros.push(erro); continue; }
+        avisos.push(...avisosDaUrlNova(alt.url_nova));
+        for (const item of alvos) {
+          if (vistos.has(item.id)) { erros.push(`${item.id} recebeu mais de uma alteração.`); continue; }
+          vistos.add(item.id);
+          operacoes.push({ item, campo: "url", valor: alt.url_nova.trim() });
+        }
+      }
+      const previa = operacoes.map(({ item, valor }) => ({
+        link_id: item.id, widget: item.widget, tipo: item.tipo, texto: item.texto || undefined,
+        antes: item.url, depois: normalizarUrl(valor), em_uso: item.em_uso ? undefined : false,
+      }));
+      const base = { email: contextoEmail(leitura), modo, alteracoes: previa, avisos: avisos.length ? [...new Set(avisos)] : undefined };
+
+      if (erros.length) return respostaTexto({ ...base, erros, gravado: false, nota: "Nada foi gravado. Corrija os erros e rode de novo." }, true);
+      if (!operacoes.length) return respostaTexto({ ...base, gravado: false, nota: "Nenhuma alteração a fazer." });
+      if (modo === "previa") return respostaTexto({ ...base, gravado: false, proximo_passo: "Confirme com o usuário e chame de novo com modo=\"aplicar\"." });
+
+      const novos = aplicarOperacoes(leitura.conteudo.widgets, operacoes);
+      const resultado = await gravarWidgets(email_id, leitura, novos, previa.map((p) => ({ link_id: p.link_id, url: p.depois })), publicar);
+      console.log(`[atualizar_links] ✅ ${email_id}: ${operacoes.length} link(s)`);
+      return respostaTexto({ ...base, ...resultado });
+    } catch (err) {
+      return respostaErro(err, "atualizar_links");
+    }
+  }
+);
+
+// ── Tool 11: substituir_imagem ────────────────────────────────────────────────
+async function obterImagem({ figma_file_key, figma_node_id, url_origem, escala }) {
+  if (figma_file_key && figma_node_id) {
+    if (!process.env.FIGMA_TOKEN) throw new Error("FIGMA_TOKEN não definido no servidor");
+    const id = figma_node_id.replace(/-/g, ":");
+    const exp = await axios.get(`https://api.figma.com/v1/images/${figma_file_key}`, {
+      params: { ids: id, format: "png", scale: escala },
+      headers: { "X-Figma-Token": process.env.FIGMA_TOKEN },
+      timeout: 60000,
+    });
+    const imgUrl = exp.data?.images?.[id];
+    if (!imgUrl) throw new Error(`Figma não retornou imagem para ${id}: ${JSON.stringify(exp.data?.err || exp.data)}`);
+    const img = await axios.get(imgUrl, { responseType: "arraybuffer", timeout: 30000 });
+    return { buffer: Buffer.from(img.data), contentType: "image/png" };
+  }
+  const res = await axios.get(url_origem, {
+    responseType: "arraybuffer", timeout: 30000,
+    headers: url_origem.includes("figma.com") && process.env.FIGMA_TOKEN ? { "X-Figma-Token": process.env.FIGMA_TOKEN } : {},
+  });
+  return { buffer: Buffer.from(res.data), contentType: res.headers["content-type"] || "image/png" };
+}
+
+// caminho do arquivo dentro do File Manager a partir da URL pública (ex: "crm-emails/x.png")
+const caminhoNoFileManager = (url) => {
+  const m = normalizarUrl(url).match(/\/hubfs\/\d+\/(.+?)(\?|$)/);
+  try { return m ? decodeURIComponent(m[1]) : null; } catch { return m ? m[1] : null; }
+};
+
+server.tool(
+  "substituir_imagem",
+  `Substitui uma imagem de um e-mail existente (rascunho, publicado ou automatizado de workflow):
+   exporta do Figma (figma_file_key + figma_node_id, preserva transparência) ou baixa de url_origem,
+   sobe no File Manager e troca o src no e-mail. Opcionalmente troca alt e o link de clique da imagem (link_novo).
+   Em imagens de módulo, a altura é recalculada pela proporção da nova imagem, mantendo a largura.
+   FLUXO: inspecionar_links (tipos=["imagem_src"]) → modo="previa" → confirmação do usuário → modo="aplicar".
+   Na prévia nada é enviado ao File Manager. Use nome_arquivo NOVO: reaproveitar o nome de um arquivo existente
+   sobrescreve a imagem em TODOS os e-mails que a usam. Se a resposta trouxer aviso de fundo branco, informe o usuário.
+   E-mail publicado: grava no rascunho; publicar=true tenta publicar (só AUTOMATED_EMAIL, só se o usuário pedir).`,
+  {
+    email_id: z.string(),
+    link_id: z.string().optional().describe("link_id (tipo imagem_src) vindo de inspecionar_links"),
+    src_atual: z.string().optional().describe("URL atual da imagem. Sozinha: troca todas as ocorrências. Com link_id: trava."),
+    widget_key: z.string().optional(),
+    figma_file_key: z.string().optional(),
+    figma_node_id: z.string().optional().describe("ID da camada, ex: 6916:217 ou 6916-217"),
+    url_origem: z.string().optional().describe("Alternativa ao Figma: URL pública da nova imagem"),
+    escala: z.number().optional().default(2),
+    nome_arquivo: z.string().describe("Nome do novo arquivo, com extensão (ex: banner-dezembro-v2.png)"),
+    pasta: z.string().optional().default("crm-emails"),
+    alt: z.string().optional().describe("Novo texto alternativo"),
+    link_novo: z.string().optional().describe("Novo link de clique da imagem (se a imagem tiver link/âncora)"),
+    modo: z.enum(["previa", "aplicar"]).optional().default("previa"),
+    publicar: z.boolean().optional().default(false),
+  },
+  async (args) => {
+    const { email_id, link_id, src_atual, widget_key, figma_file_key, figma_node_id, url_origem, escala, nome_arquivo, pasta, alt, link_novo, modo, publicar } = args;
+    try {
+      if (!(figma_file_key && figma_node_id) && !url_origem)
+        return respostaTexto({ erro: "Informe figma_file_key + figma_node_id, ou url_origem." }, true);
+      if (link_novo && !urlValida(link_novo)) return respostaTexto({ erro: `link_novo inválido: "${link_novo}"` }, true);
+
+      const leitura = await lerEmail(email_id);
+      const itens = extrairLinks(leitura.conteudo, { incluirNaoUsados: true });
+      const { alvos, erro } = resolverAlvos(itens, { link_id, url_atual: src_atual, widget_key }, { somenteImagens: true });
+      if (erro) return respostaTexto({ email: contextoEmail(leitura), erro, gravado: false }, true);
+
+      const pastaLimpa = pasta.replace(/^\/+|\/+$/g, "");
+      const destino = `${pastaLimpa}/${nome_arquivo}`;
+      const avisos = [];
+      const reuso = alvos.filter((a) => caminhoNoFileManager(a.url) === destino);
+      if (reuso.length)
+        avisos.push(`O arquivo ${destino} já é a imagem atual: o upload com overwrite troca esta imagem em TODOS os e-mails que a usam. Prefira um nome novo.`);
+      const semLink = link_novo ? alvos.filter((a) => !a._pai) : [];
+      if (semLink.length) avisos.push(`${semLink.map((a) => a.id).join(", ")} não está dentro de um link; link_novo não será aplicado nessas imagens.`);
+      if (link_novo) avisos.push(...avisosDaUrlNova(link_novo));
+
+      const previa = alvos.map((a) => ({
+        link_id: a.id, widget: a.widget, alt_atual: a.texto || undefined, src_atual: a.url,
+        src_novo: `(upload em ${destino})`,
+        alt_novo: alt,
+        link_atual: a._pai ? a._pai.url : undefined,
+        link_novo: link_novo && a._pai ? link_novo : undefined,
+        em_uso: a.em_uso ? undefined : false,
+      }));
+      const base = { email: contextoEmail(leitura), modo, origem: figma_file_key ? `figma ${figma_file_key} / ${figma_node_id}` : url_origem, imagens: previa, avisos: avisos.length ? avisos : undefined };
+      if (modo === "previa") return respostaTexto({ ...base, gravado: false, proximo_passo: "Confirme com o usuário e chame de novo com modo=\"aplicar\"." });
+
+      // 1) obter + subir imagem
+      const { buffer, contentType } = await obterImagem({ figma_file_key, figma_node_id, url_origem, escala });
+      const meta = await sharp(buffer).metadata().catch(() => ({}));
+      const { id: fileId, url: novaUrl } = await subirParaHubspot(buffer, nome_arquivo, pastaLimpa, contentType);
+      const avisoFundo = contentType.includes("png") ? await checarFundoBranco(buffer) : null;
+      if (avisoFundo) avisos.push(avisoFundo);
+
+      // 2) montar operações
+      const operacoes = [];
+      const esperado = [];
+      for (const a of alvos) {
+        operacoes.push({ item: a, campo: "url", valor: novaUrl });
+        esperado.push({ link_id: a.id, url: novaUrl });
+        if (alt !== undefined) operacoes.push({ item: a, campo: "alt", valor: alt });
+        if (a.caminhoAltura && typeof a.largura === "number" && meta.width && meta.height)
+          operacoes.push({ item: a, campo: "altura", valor: Math.round((a.largura * meta.height) / meta.width) });
+        if (link_novo && a._pai) {
+          operacoes.push({ item: a._pai, campo: "url", valor: link_novo.trim() });
+          esperado.push({ link_id: a._pai.id, url: link_novo.trim() });
+        }
+      }
+      const novos = aplicarOperacoes(leitura.conteudo.widgets, operacoes);
+      const resultado = await gravarWidgets(email_id, leitura, novos, esperado, publicar);
+      console.log(`[substituir_imagem] ✅ ${email_id}: ${alvos.length} imagem(ns) → ${novaUrl}`);
+      return respostaTexto({
+        ...base,
+        imagens: previa.map((p) => ({ ...p, src_novo: novaUrl })),
+        arquivo: { fileId, url_publica: novaUrl, largura_px: meta.width, altura_px: meta.height },
+        avisos: avisos.length ? avisos : undefined,
+        ...resultado,
+      });
+    } catch (err) {
+      return respostaErro(err, "substituir_imagem");
+    }
+  }
+);
+
 // ─── HTTP Server ──────────────────────────────────────────────────────────────
 const app = express();
 app.use(express.json());
@@ -776,7 +1106,7 @@ const OAUTH_CLIENT_ID = process.env.OAUTH_CLIENT_ID || "amorsaude-client-id";
 const OAUTH_CLIENT_SECRET = process.env.OAUTH_CLIENT_SECRET || "amorsaude-client-secret";
 const authCodes = new Map();
 
-app.get("/", (_req, res) => res.json({ name: "hubspot-email-mcp", version: "4.1.0", status: "ok" }));
+app.get("/", (_req, res) => res.json({ name: "hubspot-email-mcp", version: VERSION, status: "ok" }));
 
 app.get("/.well-known/oauth-authorization-server", (_req, res) => res.json({
   issuer: BASE_URL,
@@ -836,12 +1166,12 @@ app.post("/mcp", async (req, res) => {
   await transport.handleRequest(req, res, req.body);
 });
 
-app.get("/mcp", (_req, res) => res.json({ name: "hubspot-email-mcp", version: "4.1.0" }));
-app.get("/health", (_req, res) => res.json({ status: "ok", version: "4.1.0" }));
+app.get("/mcp", (_req, res) => res.json({ name: "hubspot-email-mcp", version: VERSION }));
+app.get("/health", (_req, res) => res.json({ status: "ok", version: VERSION }));
 
 app.listen(PORT, () => {
-  console.log(`✅ HubSpot MCP v4.1.0 rodando na porta ${PORT}`);
+  console.log(`✅ HubSpot MCP v${VERSION} rodando na porta ${PORT}`);
   console.log(`   Template base: ${process.env.HUBSPOT_TEMPLATE_ID || "213359251380"}`);
-  console.log(`   Tools: montar_email_hibrido, inspecionar_secoes, inspecionar_widgets, listar_emails, atualizar_email_rascunho, upload_asset, exportar_figma_para_hubspot, debug_email_raw, notificar_crm`);
+  console.log(`   Tools: montar_email_hibrido, inspecionar_secoes, inspecionar_widgets, listar_emails, atualizar_email_rascunho, upload_asset, exportar_figma_para_hubspot, debug_email_raw, notificar_crm, inspecionar_links, atualizar_links, substituir_imagem`);
   console.log(`   Widgets: ${Object.keys(TEMPLATE_WIDGETS).join(", ")}`);
 });
