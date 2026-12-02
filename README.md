@@ -1,4 +1,4 @@
-# HubSpot Email MCP — AmorSaúde v4.2.0
+# HubSpot Email MCP — AmorSaúde v4.3.0
 
 Servidor MCP (Node, HTTP streamable) usado pelo time de CRM no Claude para:
 
@@ -15,11 +15,28 @@ Deploy: Railway, `https://mcp-email-hubspot-production.up.railway.app/mcp`, com 
 
 | Tool | O que faz |
 |---|---|
-| `montar_email_hibrido` | **[Principal]** Clona o template base (`HUBSPOT_TEMPLATE_ID`) e preenche os widgets (`banner_hero`, `texto_intro`, `cta_principal`…) com o conteúdo do Figma. Aplica `utm_campaign` nos links com o parâmetro vazio. |
+| `montar_email_hibrido` | **[Principal]** Clona o e-mail base do `modelo` escolhido (`amorsaude` ou `dentalvidas`) e preenche os widgets (`banner_hero`, `texto_intro`, `cta_principal`…) com o conteúdo do Figma. Aplica `utm_campaign` nos links com o parâmetro vazio. |
 | `exportar_figma_para_hubspot` | Exporta um nó do Figma pela API REST (preserva a transparência) e sobe no File Manager. Avisa quando o PNG tem fundo branco opaco. |
 | `upload_asset` | Baixa uma imagem de uma URL e sobe no File Manager. |
 | `atualizar_email_rascunho` | Troca o nome ou o assunto de um rascunho. |
 | `notificar_crm` | Manda mensagem no Slack com o botão para o rascunho. |
+
+### Modelos (v4.3)
+
+O MCP não adivinha o modelo: quem pede o e-mail passa `modelo` em `montar_email_hibrido` (padrão `amorsaude`).
+
+| Modelo | Template no Design Manager | E-mail base clonado | Rodapé | Remetente | Assinatura |
+|---|---|---|---|---|---|
+| `amorsaude` | `/amorsaude-base-template.html` | `213359251380` (`HUBSPOT_TEMPLATE_ID`) | `gerarHtmlFooter` (index.js) | AmorSaúde, naoresponda@amorsaude.com | Marketing AmorSaude (herdada do base) |
+| `dentalvidas` | `/dentalvidas-base-template.html` | `229242848061` (`HUBSPOT_TEMPLATE_ID_DENTALVIDAS`) | `gerarHtmlFooterDentalVidas` (dentalvidas.js) | DentalVidas, planos@dentalvidas.com.br | Marketing DentalVidas `2851546055`, escritório `170688415851` |
+
+Widgets do `dentalvidas`: `banner_hero`, `texto_intro`, `texto_corpo`, `bloco_lista`, `bloco_especial`, `texto_complementar`, `cta_principal`, `cta_secundario`, `texto_condicoes` e `footer_fixo` (automático). O MCP aplica o recuo lateral do Figma nos blocos rich_text. Um widget que não existe no modelo é recusado com a lista dos válidos.
+
+O "Clique aqui" do rodapé DentalVidas usa só `{{ unsubscribe_link }}`, nunca `{{ unsubscribe_link_all }}`, para não descadastrar o contato dos e-mails do AmorSaúde.
+
+**Alterar o template DentalVidas:** edite `dentalvidas.js`, rode `node templates/gerar-dentalvidas-template.js` e suba `templates/dentalvidas-base-template.html` no Design Manager (`PUT /cms/v3/source-code/published/content/dentalvidas-base-template.html`). O endpoint `validate` da API acusa erros de dnd falsos em templates de e-mail (acusa o mesmo no template AmorSaúde, que funciona). Os e-mails já criados não mudam. O e-mail base guarda o HTML de exemplo dos widgets: se mudar o rodapé, atualize também o base.
+
+**Novo modelo:** crie o template e o e-mail base, e acrescente uma entrada em `MODELOS` (index.js).
 
 ### Inspeção e atualização de e-mails existentes (v4.2)
 
@@ -87,7 +104,8 @@ substituir_imagem(email_id, link_id, figma_file_key, figma_node_id, nome_arquivo
 | `OAUTH_CLIENT_ID` / `OAUTH_CLIENT_SECRET` | Sim (produção) | Credenciais do fluxo OAuth do conector no Claude |
 | `SLACK_WEBHOOK_URL` | Para `notificar_crm` | Webhook do canal do CRM |
 | `FIGMA_TOKEN` | Para Figma | Personal Access Token do Figma |
-| `HUBSPOT_TEMPLATE_ID` | Não | Template base (padrão `213359251380`) |
+| `HUBSPOT_TEMPLATE_ID` | Não | E-mail base do modelo `amorsaude` (padrão `213359251380`) |
+| `HUBSPOT_TEMPLATE_ID_DENTALVIDAS` | Não | E-mail base do modelo `dentalvidas` (padrão `229242848061`) |
 | `HUBSPOT_ACCOUNT_ID` | Não | Portal (padrão `5338832`) |
 | `HUBSPOT_BUSINESS_UNIT_ID` | Não | Marca (padrão `255144`, AmorSaúde) |
 | `PORT` | Não | Porta (padrão `3000`) |
@@ -97,8 +115,10 @@ substituir_imagem(email_id, link_id, figma_file_key, figma_node_id, nome_arquivo
 ## Estrutura
 
 ```
-index.js   servidor HTTP + OAuth + tools
-links.js   extração e substituição de links/imagens (funções puras, sem API)
+index.js        servidor HTTP + OAuth + tools + MODELOS
+dentalvidas.js  widgets, rodapé e exemplos do modelo DentalVidas
+links.js        extração e substituição de links/imagens (funções puras, sem API)
+templates/      gerador e HTML do template DentalVidas do Design Manager
 ```
 
 ## Teste local
@@ -106,7 +126,7 @@ links.js   extração e substituição de links/imagens (funções puras, sem AP
 ```bash
 npm install
 HUBSPOT_TOKEN=... MCP_SECRET=teste PORT=3000 npm start
-curl http://localhost:3000/health   # {"status":"ok","version":"4.2.0"}
+curl http://localhost:3000/health   # {"status":"ok","version":"4.3.0"}
 
 curl -s -X POST http://localhost:3000/mcp \
   -H "Authorization: Bearer teste" -H "Content-Type: application/json" \
@@ -116,6 +136,7 @@ curl -s -X POST http://localhost:3000/mcp \
 
 ## Histórico
 
+- **4.3.0**: parâmetro `modelo` em `montar_email_hibrido` e modelo `dentalvidas` (template, rodapé, remetente e assinatura próprios).
 - **4.2.0**: `inspecionar_links`, `atualizar_links` e `substituir_imagem`, com suporte a e-mails publicados e automatizados.
 - **4.1.0**: `exportar_figma_para_hubspot` e checagem de fundo branco.
 - **4.0.0**: footer como widget `footer_fixo`, UTMs automáticas.

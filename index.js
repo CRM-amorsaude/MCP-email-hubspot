@@ -8,8 +8,11 @@ import sharp from "sharp";
 import {
   extrairLinks, resumoItem, aplicarOperacoes, resolverAlvos, urlValida, avisosDaUrlNova, normalizarUrl,
 } from "./links.js";
+import {
+  DV_WIDGETS, DV_SUBSCRIPTION_ID, DV_OFFICE_LOCATION_ID, gerarHtmlFooterDentalVidas, envolverBlocoDentalVidas,
+} from "./dentalvidas.js";
 
-const VERSION = "4.2.0";
+const VERSION = "4.3.0";
 
 const HUBSPOT_TOKEN = process.env.HUBSPOT_TOKEN;
 const SLACK_WEBHOOK_URL = process.env.SLACK_WEBHOOK_URL;
@@ -248,9 +251,41 @@ async function checarFundoBranco(buffer) {
   }
 }
 
+// ─── Modelos de e-mail ───────────────────────────────────────────────────────
+// Cada modelo é um e-mail base (clonado a cada novo e-mail) feito a partir de um
+// template do Design Manager. O MCP não adivinha o modelo: ele vem no parâmetro "modelo".
+const MODELOS = {
+  amorsaude: {
+    nome: "AmorSaúde (medicina e odontologia)",
+    emailBaseId: process.env.HUBSPOT_TEMPLATE_ID || "213359251380",
+    templatePath: "/amorsaude-base-template.html",
+    widgets: TEMPLATE_WIDGETS,
+    gerarFooter: gerarHtmlFooter,
+    corFooter: "#ebeff0",
+    envolver: (_key, html) => html,
+    remetente: { nome: "AmorSaúde", email: "naoresponda@amorsaude.com" },
+    assinatura: null, // herda do e-mail base (Marketing AmorSaude)
+  },
+  dentalvidas: {
+    nome: "DentalVidas",
+    emailBaseId: process.env.HUBSPOT_TEMPLATE_ID_DENTALVIDAS || "229242848061",
+    templatePath: "/dentalvidas-base-template.html",
+    widgets: DV_WIDGETS,
+    gerarFooter: gerarHtmlFooterDentalVidas,
+    corFooter: "#003d9e",
+    envolver: envolverBlocoDentalVidas,
+    remetente: { nome: "DentalVidas", email: "planos@dentalvidas.com.br" },
+    // Descadastro do rodapé vale só para esta assinatura.
+    assinatura: { subscriptionId: DV_SUBSCRIPTION_ID, officeLocationId: DV_OFFICE_LOCATION_ID },
+  },
+};
+const NOMES_MODELOS = Object.keys(MODELOS);
+const TODAS_WIDGET_KEYS = [...new Set(NOMES_MODELOS.flatMap(m => Object.keys(MODELOS[m].widgets)))]
+  .filter(k => k !== "footer_fixo");
+
 // ─── Helper: clonar template e retornar dados completos ──────────────────────
-async function clonarTemplate(nome) {
-  const TEMPLATE_ID = process.env.HUBSPOT_TEMPLATE_ID || "213359251380";
+async function clonarTemplate(nome, modelo = "amorsaude") {
+  const TEMPLATE_ID = MODELOS[modelo].emailBaseId;
   const cloneRes = await hs.post("/marketing/v3/emails/clone", { id: TEMPLATE_ID, cloneName: nome });
   const getRes = await hs.get(`/marketing/v3/emails/${cloneRes.data.id}`);
   return getRes.data;
@@ -287,8 +322,15 @@ const server = new McpServer({ name: "hubspot-email-mcp", version: VERSION });
 // ── Tool 1: montar_email_hibrido ──────────────────────────────────────────────
 server.tool(
   "montar_email_hibrido",
-  `Clona o template base AmorSaúde e monta o e-mail preenchendo os widgets existentes
-   com o conteúdo de cada bloco identificado no Figma.
+  `Clona o template base do MODELO escolhido (AmorSaúde ou DentalVidas) e monta o e-mail
+   preenchendo os widgets existentes com o conteúdo de cada bloco identificado no Figma.
+
+   MODELO (parâmetro "modelo"): o MCP não identifica sozinho.
+   • "amorsaude"   (padrão) → medicina e odontologia AmorSaúde: cabeçalho teal, rodapé AmorSaúde.
+   • "dentalvidas" → planos DentalVidas: sem cabeçalho, rodapé azul #003d9e, remetente DentalVidas
+                     (planos@dentalvidas.com.br), assinatura "Marketing DentalVidas".
+   Use "dentalvidas" quando o Figma/pedido for da DentalVidas (logo DV, rodapé azul, "planos").
+   Se houver dúvida (ex.: campanha de odonto que cita dentes), PERGUNTE ao usuário antes de criar.
 
    ARQUITETURA v4:
    O footer é agora um widget do miolo (footer_fixo). O MCP o gera automaticamente
@@ -304,7 +346,21 @@ server.tool(
    5. NÃO incluir footer_fixo nos blocos — ele é adicionado automaticamente
    6. Chamar esta tool com o array montado
 
-   WIDGETS DISPONÍVEIS NO TEMPLATE (usar widget_key exato):
+   WIDGETS DO MODELO "dentalvidas" (usar widget_key exato):
+   • "banner_hero"        → image_email — hero; exportar a camada do hero (cantos arredondados e borda vêm na imagem)
+   • "texto_intro"        → rich_text   — primeiros parágrafos, centralizados (Arial 16px #595959, line-height 1.4)
+   • "texto_corpo"        → rich_text   — parágrafos seguintes, centralizados
+   • "bloco_lista"        → rich_text   — lista com marcadores quadrados #59c5c7 e texto #1368b3
+   • "bloco_especial"     → rich_text   — destaque da oferta (selo de preço, card): de preferência imagem exportada
+   • "texto_complementar" → rich_text   — frase entre o destaque e o botão
+   • "cta_principal"      → rich_text   — botão pílula #21a9e2, raio 25px, Arial bold 20px branco, ícone de mão
+                                           (https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-dentalvidas/icone-mao-cta.png)
+   • "cta_secundario"     → rich_text   — segundo botão, mesmo estilo
+   • "texto_condicoes"    → rich_text   — validade/regulamento, 13px centralizado
+   No modelo dentalvidas o MCP já aplica o recuo lateral do Figma nos blocos: não adicionar margem lateral no HTML.
+   Links de DentalVidas: utm_source=dentalvidas&utm_medium=emailhs.
+
+   WIDGETS DO MODELO "amorsaude" (usar widget_key exato):
    • "banner_hero"          → image_email  — Banner/imagem hero. Usar conteudo.src + conteudo.alt
    • "texto_intro"          → rich_text    — Saudação, "Olá,", parágrafos iniciais. Suporta {{ contact.firstname }}
    • "bloco_icone_1"        → rich_text    — 1º ícone redondo + subtítulo destacado (imagem exportada do Figma)
@@ -331,6 +387,10 @@ server.tool(
    Blocos:    banner_hero, texto_intro, texto_corpo, cta_principal, bloco_especial, bloco_especialidades
    (footer_fixo é adicionado automaticamente ao final)`,
   {
+    modelo: z.enum(["amorsaude", "dentalvidas"]).optional().default("amorsaude").describe(
+      "Modelo do e-mail: 'amorsaude' (medicina/odonto, padrão) ou 'dentalvidas' (planos DentalVidas). " +
+      "Define o template clonado, o rodapé, o remetente e a assinatura de descadastro."
+    ),
     nome: z.string().describe("Nome interno do e-mail"),
     assunto: z.string().describe("Assunto do e-mail"),
     preview_text: z.string().optional().describe("Texto de preview na caixa de entrada"),
@@ -343,18 +403,9 @@ server.tool(
     ),
     blocos: z.array(
       z.object({
-        widget_key: z.enum([
-          "banner_hero",
-          "texto_intro",
-          "bloco_icone_1",
-          "texto_corpo",
-          "bloco_icone_2",
-          "cta_principal",
-          "texto_blog",
-          "cta_secundario",
-          "bloco_especial",
-          "bloco_especialidades",
-        ]).describe("Widget key do template. Não incluir footer_fixo — é adicionado automaticamente."),
+        widget_key: z.enum(TODAS_WIDGET_KEYS).describe(
+          "Widget key do modelo escolhido (cada modelo tem a sua lista). Não incluir footer_fixo — é adicionado automaticamente."
+        ),
         conteudo: z.object({
           src:   z.string().optional().describe("URL pública da imagem no HubSpot File Manager"),
           alt:   z.string().optional().describe("Texto alternativo da imagem"),
@@ -371,13 +422,22 @@ server.tool(
       })
     ),
   },
-  async ({ nome, assunto, preview_text, nome_remetente, email_remetente, utm_campaign, blocos }) => {
+  async ({ modelo = "amorsaude", nome, assunto, preview_text, nome_remetente, email_remetente, utm_campaign, blocos }) => {
     try {
+      const cfg = MODELOS[modelo];
+      const invalidos = blocos.map(b => b.widget_key).filter(k => !cfg.widgets[k]);
+      if (invalidos.length) {
+        return {
+          content: [{ type: "text", text: `❌ Widget(s) ${invalidos.join(", ")} não existem no modelo "${modelo}". ` +
+            `Widgets do modelo: ${Object.keys(cfg.widgets).filter(k => k !== "footer_fixo").join(", ")}.` }],
+          isError: true,
+        };
+      }
       const accountId = process.env.HUBSPOT_ACCOUNT_ID || "5338832";
       const businessUnitId = process.env.HUBSPOT_BUSINESS_UNIT_ID || "255144";
 
-      console.log(`[montar_email_hibrido] clonando template para: ${nome}`);
-      const emailData = await clonarTemplate(nome);
+      console.log(`[montar_email_hibrido] clonando modelo "${modelo}" para: ${nome}`);
+      const emailData = await clonarTemplate(nome, modelo);
       const clonedId = emailData.id;
       console.log(`[montar_email_hibrido] clone: ${clonedId}`);
 
@@ -415,7 +475,7 @@ server.tool(
           },
         });
 
-        const tipoWidget = TEMPLATE_WIDGETS[widget_key]?.tipo;
+        const tipoWidget = cfg.widgets[widget_key]?.tipo;
         const widgetAtual = widgetsAtualizados[widget_key] || {};
 
         if (tipoWidget === "image_email") {
@@ -437,7 +497,7 @@ server.tool(
             ...widgetAtual,
             body: {
               ...widgetAtual.body,
-              html: conteudo.html || widgetAtual.body?.html || "",
+              html: conteudo.html ? cfg.envolver(widget_key, conteudo.html) : (widgetAtual.body?.html || ""),
             },
           };
         }
@@ -458,13 +518,13 @@ server.tool(
       if (secaoFooter) {
         novasSecoes.push({
           ...secaoFooter,
-          style: { ...secaoFooter.style, backgroundColor: "#ebeff0" },
+          style: { ...secaoFooter.style, backgroundColor: cfg.corFooter },
         });
         widgetsAtualizados["footer_fixo"] = {
           ...(widgetsAtualizados["footer_fixo"] || {}),
           body: {
             ...(widgetsAtualizados["footer_fixo"]?.body || {}),
-            html: gerarHtmlFooter(utm_campaign),
+            html: cfg.gerarFooter(utm_campaign),
           },
         };
         console.log(`[montar_email_hibrido] ✓ footer_fixo gerado com utm_campaign="${utm_campaign || ""}"`);
@@ -479,10 +539,11 @@ server.tool(
         name: nome,
         subject: assunto,
         from: {
-          fromName: nome_remetente || "AmorSaúde",
-          fromEmail: email_remetente || "naoresponda@amorsaude.com",
-          replyTo: email_remetente || "naoresponda@amorsaude.com",
+          fromName: nome_remetente || cfg.remetente.nome,
+          fromEmail: email_remetente || cfg.remetente.email,
+          replyTo: email_remetente || cfg.remetente.email,
         },
+        ...(cfg.assinatura ? { subscriptionDetails: cfg.assinatura } : {}),
         content: {
           ...emailData.content,
           flexAreas: {
@@ -505,6 +566,7 @@ server.tool(
           type: "text",
           text: JSON.stringify({
             id: clonedId,
+            modelo,
             name: nome,
             subject: assunto,
             state: "DRAFT",
@@ -565,7 +627,7 @@ server.tool(
           text: JSON.stringify({
             total_secoes: sections.length,
             secoes: resultado,
-            widgets_disponiveis: Object.keys(TEMPLATE_WIDGETS),
+            widgets_disponiveis: Object.fromEntries(NOMES_MODELOS.map(m => [m, Object.keys(MODELOS[m].widgets)])),
           }, null, 2),
         }],
       };
@@ -1173,5 +1235,5 @@ app.listen(PORT, () => {
   console.log(`✅ HubSpot MCP v${VERSION} rodando na porta ${PORT}`);
   console.log(`   Template base: ${process.env.HUBSPOT_TEMPLATE_ID || "213359251380"}`);
   console.log(`   Tools: montar_email_hibrido, inspecionar_secoes, inspecionar_widgets, listar_emails, atualizar_email_rascunho, upload_asset, exportar_figma_para_hubspot, debug_email_raw, notificar_crm, inspecionar_links, atualizar_links, substituir_imagem`);
-  console.log(`   Widgets: ${Object.keys(TEMPLATE_WIDGETS).join(", ")}`);
+  for (const m of NOMES_MODELOS) console.log(`   Modelo ${m}: base ${MODELOS[m].emailBaseId} | widgets: ${Object.keys(MODELOS[m].widgets).join(", ")}`);
 });
