@@ -30,6 +30,8 @@ O MCP não adivinha o modelo: quem pede o e-mail passa `modelo` em `montar_email
 | `amorsaude` | `/amorsaude-base-template.html` | `213581795902` (`HUBSPOT_TEMPLATE_ID`) | `gerarHtmlFooter` (index.js) | AmorSaúde, naoresponda@amorsaude.com | Marketing AmorSaude (herdada do base) |
 | `dentalvidas` | `/dentalvidas-base-template.html` | `229242848061` (`HUBSPOT_TEMPLATE_ID_DENTALVIDAS`) | `gerarHtmlFooterDentalVidas` (dentalvidas.js) | DentalVidas, planos@dentalvidas.com.br | Marketing DentalVidas `2851546055`, escritório `170688415851` |
 
+O template `dentalvidas` tem cabeçalho fixo (logo DentalVidas 164×29 centralizado, fundo branco; Figma "Frame 21"), que não passa pela API.
+
 Widgets do `dentalvidas`: `banner_hero`, `texto_intro`, `texto_corpo`, `bloco_lista`, `bloco_especial`, `texto_complementar`, `cta_principal`, `cta_secundario`, `texto_condicoes` e `footer_fixo` (automático). O MCP aplica o recuo lateral do Figma nos blocos rich_text. Um widget que não existe no modelo é recusado com a lista dos válidos.
 
 O "Clique aqui" do rodapé DentalVidas usa só `{{ unsubscribe_link }}`, nunca `{{ unsubscribe_link_all }}`, para não descadastrar o contato dos e-mails do AmorSaúde.

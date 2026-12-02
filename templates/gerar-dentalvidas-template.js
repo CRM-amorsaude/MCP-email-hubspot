@@ -6,7 +6,7 @@ import { DV_PLACEHOLDER_BANNER, DV_EXEMPLOS, gerarHtmlFooterDentalVidas, envolve
 
 // [widget_key, padding top, padding bottom]
 const SECOES = [
-  ["banner_hero", 40, 0],
+  ["banner_hero", 24, 0],
   ["texto_intro", 32, 0],
   ["texto_corpo", 24, 0],
   ["bloco_lista", 24, 0],
@@ -62,7 +62,8 @@ const template = `<!--
   Gerado por templates/gerar-dentalvidas-template.js (repo MCP-email-hubspot). Não editar à mão:
   altere dentalvidas.js e gere de novo.
 
-  Sem cabeçalho fixo: o e-mail abre direto no hero (cantos arredondados vêm na imagem exportada).
+  HEADER FIXO (HTML puro): logo DentalVidas 164x29 centralizado, fundo branco, 10px acima e abaixo
+  (Figma "Frame 21", node 45:376). Depois dele vem o hero (cantos arredondados vêm na imagem exportada).
   DnD AREA "main" editável via API. Widgets:
   banner_hero, texto_intro, texto_corpo, bloco_lista, bloco_especial, texto_complementar,
   cta_principal, cta_secundario, texto_condicoes, footer_fixo.
@@ -101,6 +102,17 @@ const template = `<!--
 <table width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff">
 <tr><td align="center" bgcolor="#ffffff">
 <table width="600" cellpadding="0" cellspacing="0" border="0" class="email-container" bgcolor="#ffffff" style="max-width:600px;">
+
+  <!-- HEADER FIXO — logo DentalVidas, sem link e sem UTM -->
+  <tr>
+    <td align="center" bgcolor="#ffffff" style="background-color:#ffffff;padding:30px 0 10px 0;line-height:0;font-size:0;">
+      <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-dentalvidas/logo-dentalvidas-header.png"
+           alt="DentalVidas — O plano certo pra viver sorrindo"
+           width="164" height="29"
+           style="display:block;width:164px;height:29px;border:0;outline:0;margin:0 auto;" />
+    </td>
+  </tr>
+
   <tr>
     <td>
       {% dnd_area "main", label="Conteúdo do E-mail" %}

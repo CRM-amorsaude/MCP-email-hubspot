@@ -327,7 +327,7 @@ server.tool(
 
    MODELO (parâmetro "modelo"): o MCP não identifica sozinho.
    • "amorsaude"   (padrão) → medicina e odontologia AmorSaúde: cabeçalho teal, rodapé AmorSaúde.
-   • "dentalvidas" → planos DentalVidas: sem cabeçalho, rodapé azul #003d9e, remetente DentalVidas
+   • "dentalvidas" → planos DentalVidas: cabeçalho fixo com o logo DentalVidas centralizado, rodapé azul #003d9e, remetente DentalVidas
                      (planos@dentalvidas.com.br), assinatura "Marketing DentalVidas".
    Use "dentalvidas" quando o Figma/pedido for da DentalVidas (logo DV, rodapé azul, "planos").
    Se houver dúvida (ex.: campanha de odonto que cita dentes), PERGUNTE ao usuário antes de criar.
