@@ -9,6 +9,8 @@ const ASSETS = "https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm
 export const DV_SUBSCRIPTION_ID = "2851546055";   // Marketing DentalVidas
 export const DV_OFFICE_LOCATION_ID = "170688415851";
 
+export const DV_PLACEHOLDER_BANNER = `${ASSETS}/dv-placeholder-banner.png`;
+
 export const DV_WIDGETS = {
   banner_hero:        { tipo: "image_email", funcao: "Banner/hero. Exportar a camada do hero no Figma (já com cantos arredondados e borda)" },
   texto_intro:        { tipo: "rich_text",   funcao: "Primeiros parágrafos, centralizados (Arial 16px #595959). Suporta {{ contact.firstname }}" },
@@ -34,7 +36,7 @@ export const DV_EXEMPLOS = {
       <td style="font-family:Arial,sans-serif;font-size:16px;color:#1368b3;line-height:1.9;"><strong>Item:</strong> descrição</td></tr>
 </table>`,
   bloco_especial: `<table width="100%" cellpadding="0" cellspacing="0" border="0">
-  <tr><td align="center"><img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/placeholder-icon-especial.png" alt="Oferta" width="368" style="display:block;margin:0 auto;max-width:100%;height:auto;" /></td></tr>
+  <tr><td align="center"><img src="${ASSETS}/dv-placeholder-oferta.png" alt="Destaque da oferta" width="368" style="display:block;margin:0 auto;max-width:100%;height:auto;" /></td></tr>
 </table>`,
   texto_complementar: `<p style="font-family:Arial,sans-serif;font-size:16px;color:#595959;line-height:1.4;text-align:center;margin:0;">Frase de apoio antes do botão.</p>`,
   cta_principal: ctaDentalVidas("Quero aproveitar", "https://www.dentalvidas.com.br/?utm_source=dentalvidas&utm_medium=emailhs&utm_campaign="),

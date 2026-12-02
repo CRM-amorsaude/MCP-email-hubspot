@@ -2,7 +2,7 @@
 // para o rodapé e os exemplos do template serem os mesmos que o MCP escreve.
 // Uso: node templates/gerar-dentalvidas-template.js
 import { writeFileSync } from "node:fs";
-import { DV_EXEMPLOS, gerarHtmlFooterDentalVidas, envolverBlocoDentalVidas } from "../dentalvidas.js";
+import { DV_PLACEHOLDER_BANNER, DV_EXEMPLOS, gerarHtmlFooterDentalVidas, envolverBlocoDentalVidas } from "../dentalvidas.js";
 
 // [widget_key, padding top, padding bottom]
 const SECOES = [
@@ -27,7 +27,7 @@ function secao([key, top, bottom]) {
     modulo = `            {% dnd_module "banner_hero",
                 path="@hubspot/image_email",
                 img={
-                  'src': 'https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/placeholder-banner.png',
+                  'src': '${DV_PLACEHOLDER_BANNER}',
                   'alt': 'Banner DentalVidas',
                   'width': 600
                 },
