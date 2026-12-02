@@ -31,7 +31,7 @@ const hs = axios.create({
   headers: { Authorization: `Bearer ${HUBSPOT_TOKEN}`, "Content-Type": "application/json" },
 });
 
-// ─── Widget keys do template base (ID: 213359251380) ─────────────────────────
+// ─── Widget keys do template base (e-mail "AS | TEMPLATE BASE - V2", ID: 213581795902) ─────────────────────────
 const TEMPLATE_WIDGETS = {
   banner_hero:          { tipo: "image_email", funcao: "Banner ou imagem hero da campanha" },
   texto_intro:          { tipo: "rich_text",   funcao: "Saudação, olá, texto introdutório. Suporta {{ contact.firstname }}" },
@@ -257,7 +257,7 @@ async function checarFundoBranco(buffer) {
 const MODELOS = {
   amorsaude: {
     nome: "AmorSaúde (medicina e odontologia)",
-    emailBaseId: process.env.HUBSPOT_TEMPLATE_ID || "213359251380",
+    emailBaseId: process.env.HUBSPOT_TEMPLATE_ID || "213581795902",
     templatePath: "/amorsaude-base-template.html",
     widgets: TEMPLATE_WIDGETS,
     gerarFooter: gerarHtmlFooter,
@@ -1233,7 +1233,7 @@ app.get("/health", (_req, res) => res.json({ status: "ok", version: VERSION }));
 
 app.listen(PORT, () => {
   console.log(`✅ HubSpot MCP v${VERSION} rodando na porta ${PORT}`);
-  console.log(`   Template base: ${process.env.HUBSPOT_TEMPLATE_ID || "213359251380"}`);
+  console.log(`   Template base: ${process.env.HUBSPOT_TEMPLATE_ID || "213581795902"}`);
   console.log(`   Tools: montar_email_hibrido, inspecionar_secoes, inspecionar_widgets, listar_emails, atualizar_email_rascunho, upload_asset, exportar_figma_para_hubspot, debug_email_raw, notificar_crm, inspecionar_links, atualizar_links, substituir_imagem`);
   for (const m of NOMES_MODELOS) console.log(`   Modelo ${m}: base ${MODELOS[m].emailBaseId} | widgets: ${Object.keys(MODELOS[m].widgets).join(", ")}`);
 });

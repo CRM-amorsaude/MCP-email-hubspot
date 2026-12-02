@@ -27,7 +27,7 @@ O MCP não adivinha o modelo: quem pede o e-mail passa `modelo` em `montar_email
 
 | Modelo | Template no Design Manager | E-mail base clonado | Rodapé | Remetente | Assinatura |
 |---|---|---|---|---|---|
-| `amorsaude` | `/amorsaude-base-template.html` | `213359251380` (`HUBSPOT_TEMPLATE_ID`) | `gerarHtmlFooter` (index.js) | AmorSaúde, naoresponda@amorsaude.com | Marketing AmorSaude (herdada do base) |
+| `amorsaude` | `/amorsaude-base-template.html` | `213581795902` (`HUBSPOT_TEMPLATE_ID`) | `gerarHtmlFooter` (index.js) | AmorSaúde, naoresponda@amorsaude.com | Marketing AmorSaude (herdada do base) |
 | `dentalvidas` | `/dentalvidas-base-template.html` | `229242848061` (`HUBSPOT_TEMPLATE_ID_DENTALVIDAS`) | `gerarHtmlFooterDentalVidas` (dentalvidas.js) | DentalVidas, planos@dentalvidas.com.br | Marketing DentalVidas `2851546055`, escritório `170688415851` |
 
 Widgets do `dentalvidas`: `banner_hero`, `texto_intro`, `texto_corpo`, `bloco_lista`, `bloco_especial`, `texto_complementar`, `cta_principal`, `cta_secundario`, `texto_condicoes` e `footer_fixo` (automático). O MCP aplica o recuo lateral do Figma nos blocos rich_text. Um widget que não existe no modelo é recusado com a lista dos válidos.
@@ -104,7 +104,7 @@ substituir_imagem(email_id, link_id, figma_file_key, figma_node_id, nome_arquivo
 | `OAUTH_CLIENT_ID` / `OAUTH_CLIENT_SECRET` | Sim (produção) | Credenciais do fluxo OAuth do conector no Claude |
 | `SLACK_WEBHOOK_URL` | Para `notificar_crm` | Webhook do canal do CRM |
 | `FIGMA_TOKEN` | Para Figma | Personal Access Token do Figma |
-| `HUBSPOT_TEMPLATE_ID` | Não | E-mail base do modelo `amorsaude` (padrão `213359251380`) |
+| `HUBSPOT_TEMPLATE_ID` | Não | E-mail base do modelo `amorsaude` (padrão `213581795902`) |
 | `HUBSPOT_TEMPLATE_ID_DENTALVIDAS` | Não | E-mail base do modelo `dentalvidas` (padrão `229242848061`) |
 | `HUBSPOT_ACCOUNT_ID` | Não | Portal (padrão `5338832`) |
 | `HUBSPOT_BUSINESS_UNIT_ID` | Não | Marca (padrão `255144`, AmorSaúde) |
@@ -136,7 +136,7 @@ curl -s -X POST http://localhost:3000/mcp \
 
 ## Histórico
 
-- **4.3.0**: parâmetro `modelo` em `montar_email_hibrido` e modelo `dentalvidas` (template, rodapé, remetente e assinatura próprios).
+- **4.3.0**: padrão do base AmorSaúde corrigido para a V2 (213581795902, a mesma do Railway); parâmetro `modelo` em `montar_email_hibrido` e modelo `dentalvidas` (template, rodapé, remetente e assinatura próprios).
 - **4.2.0**: `inspecionar_links`, `atualizar_links` e `substituir_imagem`, com suporte a e-mails publicados e automatizados.
 - **4.1.0**: `exportar_figma_para_hubspot` e checagem de fundo branco.
 - **4.0.0**: footer como widget `footer_fixo`, UTMs automáticas.
