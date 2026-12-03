@@ -21,22 +21,24 @@ Deploy: Railway, `https://mcp-email-hubspot-production.up.railway.app/mcp`, com 
 | `atualizar_email_rascunho` | Troca o nome ou o assunto de um rascunho. |
 | `notificar_crm` | Manda mensagem no Slack com o botão para o rascunho. |
 
-### Modelos (v4.3)
+### Modelos (v4.4)
 
 O MCP não adivinha o modelo: quem pede o e-mail passa `modelo` em `montar_email_hibrido` (padrão `amorsaude`).
 
 | Modelo | Template no Design Manager | E-mail base clonado | Rodapé | Remetente | Assinatura |
 |---|---|---|---|---|---|
-| `amorsaude` | `/amorsaude-base-template.html` | `213581795902` (`HUBSPOT_TEMPLATE_ID`) | `gerarHtmlFooter` (index.js) | AmorSaúde, naoresponda@amorsaude.com | Marketing AmorSaude (herdada do base) |
-| `dentalvidas` | `/dentalvidas-base-template.html` | `229242848061` (`HUBSPOT_TEMPLATE_ID_DENTALVIDAS`) | `gerarHtmlFooterDentalVidas` (dentalvidas.js) | DentalVidas, planos@dentalvidas.com.br | Marketing DentalVidas `2851546055`, escritório `170688415851` |
+| `amorsaude` | `/amorsaude-base-template-v5.html` | `229356192912` (`HUBSPOT_BASE_AMORSAUDE`) | `gerarHtmlFooter` (index.js) | AmorSaúde, naoresponda@amorsaude.com | Marketing AmorSaude (herdada do base) |
+| `dentalvidas` | `/dentalvidas-base-template-v2.html` | `229354146334` (`HUBSPOT_BASE_DENTALVIDAS`) | `gerarHtmlFooterDentalVidas` (dentalvidas.js) | DentalVidas, planos@dentalvidas.com.br | Marketing DentalVidas `2851546055`, escritório `170688415851` |
 
-O template `dentalvidas` tem cabeçalho fixo (logo DentalVidas 164×29 centralizado, fundo branco; Figma "Frame 21"), que não passa pela API.
+**Cabeçalho (v4.4):** os templates não têm cabeçalho fixo. O cabeçalho é o widget `header` (image_email), sempre o primeiro bloco, com a imagem exportada do Figma de cada e-mail. Sem ele o e-mail sai sem cabeçalho e a resposta traz um `aviso`.
 
-Widgets do `dentalvidas`: `banner_hero`, `texto_intro`, `texto_corpo`, `bloco_lista`, `bloco_especial`, `texto_complementar`, `cta_principal`, `cta_secundario`, `texto_condicoes` e `footer_fixo` (automático). O MCP aplica o recuo lateral do Figma nos blocos rich_text. Um widget que não existe no modelo é recusado com a lista dos válidos.
+**Templates antigos, não editar:** `/amorsaude-base-template.html` (header teal fixo; bases `213581795902` V2 e `213359251380` V1) e `/dentalvidas-base-template.html` (logo DV fixo; base `229242848061`). Em 03/12/2026 eram usados por 84 e-mails, 51 deles automáticos ativos em fluxos. Tirar o cabeçalho desses arquivos tiraria o cabeçalho de todos esses e-mails.
+
+Widgets do `dentalvidas`: `header`, `banner_hero`, `texto_intro`, `texto_corpo`, `bloco_lista`, `bloco_especial`, `texto_complementar`, `cta_principal`, `cta_secundario`, `texto_condicoes` e `footer_fixo` (automático). O MCP aplica o recuo lateral do Figma nos blocos rich_text. Um widget que não existe no modelo é recusado com a lista dos válidos.
 
 O "Clique aqui" do rodapé DentalVidas usa só `{{ unsubscribe_link }}`, nunca `{{ unsubscribe_link_all }}`, para não descadastrar o contato dos e-mails do AmorSaúde.
 
-**Alterar o template DentalVidas:** edite `dentalvidas.js`, rode `node templates/gerar-dentalvidas-template.js` e suba `templates/dentalvidas-base-template.html` no Design Manager (`PUT /cms/v3/source-code/published/content/dentalvidas-base-template.html`). O endpoint `validate` da API acusa erros de dnd falsos em templates de e-mail (acusa o mesmo no template AmorSaúde, que funciona). Os e-mails já criados não mudam. O e-mail base guarda o HTML de exemplo dos widgets: se mudar o rodapé, atualize também o base.
+**Alterar o template DentalVidas:** edite `dentalvidas.js`, rode `node templates/gerar-dentalvidas-template.js` e suba `templates/dentalvidas-base-template-v2.html` no Design Manager (`PUT /cms/v3/source-code/published/content/dentalvidas-base-template-v2.html`). O template AmorSaúde atual é `templates/amorsaude-base-template-v5.html`, editado à mão. O endpoint `validate` da API acusa erros de dnd falsos em templates de e-mail (acusa o mesmo no template AmorSaúde, que funciona). Os e-mails já criados não mudam. O e-mail base guarda o HTML de exemplo dos widgets: se mudar o rodapé, atualize também o base.
 
 **Novo modelo:** crie o template e o e-mail base, e acrescente uma entrada em `MODELOS` (index.js).
 
@@ -106,8 +108,10 @@ substituir_imagem(email_id, link_id, figma_file_key, figma_node_id, nome_arquivo
 | `OAUTH_CLIENT_ID` / `OAUTH_CLIENT_SECRET` | Sim (produção) | Credenciais do fluxo OAuth do conector no Claude |
 | `SLACK_WEBHOOK_URL` | Para `notificar_crm` | Webhook do canal do CRM |
 | `FIGMA_TOKEN` | Para Figma | Personal Access Token do Figma |
-| `HUBSPOT_TEMPLATE_ID` | Não | E-mail base do modelo `amorsaude` (padrão `213581795902`) |
-| `HUBSPOT_TEMPLATE_ID_DENTALVIDAS` | Não | E-mail base do modelo `dentalvidas` (padrão `229242848061`) |
+| `HUBSPOT_BASE_AMORSAUDE` | Não | E-mail base do modelo `amorsaude` (padrão `229356192912`, V5 sem cabeçalho fixo) |
+| `HUBSPOT_BASE_DENTALVIDAS` | Não | E-mail base do modelo `dentalvidas` (padrão `229354146334`, V2 sem cabeçalho fixo) |
+
+`HUBSPOT_TEMPLATE_ID` e `HUBSPOT_TEMPLATE_ID_DENTALVIDAS` não são mais lidos desde a 4.4 (apontavam para os bases com cabeçalho fixo).
 | `HUBSPOT_ACCOUNT_ID` | Não | Portal (padrão `5338832`) |
 | `HUBSPOT_BUSINESS_UNIT_ID` | Não | Marca (padrão `255144`, AmorSaúde) |
 | `PORT` | Não | Porta (padrão `3000`) |
@@ -120,7 +124,7 @@ substituir_imagem(email_id, link_id, figma_file_key, figma_node_id, nome_arquivo
 index.js        servidor HTTP + OAuth + tools + MODELOS
 dentalvidas.js  widgets, rodapé e exemplos do modelo DentalVidas
 links.js        extração e substituição de links/imagens (funções puras, sem API)
-templates/      gerador e HTML do template DentalVidas do Design Manager
+templates/      HTML dos templates do Design Manager (AmorSaúde v5, DentalVidas v1/v2) e gerador do DentalVidas
 ```
 
 ## Teste local
@@ -128,7 +132,7 @@ templates/      gerador e HTML do template DentalVidas do Design Manager
 ```bash
 npm install
 HUBSPOT_TOKEN=... MCP_SECRET=teste PORT=3000 npm start
-curl http://localhost:3000/health   # {"status":"ok","version":"4.3.0"}
+curl http://localhost:3000/health   # {"status":"ok","version":"4.4.0"}
 
 curl -s -X POST http://localhost:3000/mcp \
   -H "Authorization: Bearer teste" -H "Content-Type: application/json" \
@@ -138,6 +142,7 @@ curl -s -X POST http://localhost:3000/mcp \
 
 ## Histórico
 
+- **4.4.0**: cabeçalho sai dos templates e vira o widget `header` (imagem exportada do Figma de cada e-mail), nos dois modelos. Templates e bases novos (AmorSaúde v5 `229356192912`, DentalVidas v2 `229354146334`); os antigos ficam para os e-mails já criados.
 - **4.3.0**: padrão do base AmorSaúde corrigido para a V2 (213581795902, a mesma do Railway); parâmetro `modelo` em `montar_email_hibrido` e modelo `dentalvidas` (template, rodapé, remetente e assinatura próprios).
 - **4.2.0**: `inspecionar_links`, `atualizar_links` e `substituir_imagem`, com suporte a e-mails publicados e automatizados.
 - **4.1.0**: `exportar_figma_para_hubspot` e checagem de fundo branco.

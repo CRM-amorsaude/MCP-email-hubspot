@@ -1,0 +1,276 @@
+<!--
+  templateType: "email"
+  isAvailableForNewContent: true
+-->
+{#
+  DentalVidas — Template Base de E-mail (v2)
+  Design Manager → HTML + HubL → Email
+  Gerado por templates/gerar-dentalvidas-template.js (repo MCP-email-hubspot). Não editar à mão:
+  altere dentalvidas.js e gere de novo.
+
+  SEM HEADER FIXO (v2, dez/2026): o cabeçalho é o widget "header" (image_email), o primeiro do miolo,
+  exportado do Figma de cada e-mail pelo MCP. A v1 (/dentalvidas-base-template.html, logo fixo) segue em
+  uso pelos e-mails antigos: não editar.
+  DnD AREA "main" editável via API. Widgets:
+  header, banner_hero, texto_intro, texto_corpo, bloco_lista, bloco_especial, texto_complementar,
+  cta_principal, cta_secundario, texto_condicoes, footer_fixo.
+  O footer_fixo é reescrito pelo MCP em cada e-mail com as UTMs da campanha.
+  Descadastro: {{ unsubscribe_link }} sobre a assinatura "Marketing DentalVidas" do e-mail base.
+#}
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge"/>
+  <meta name="x-apple-disable-message-reformatting">
+  {{ dnd_area_stylesheet }}
+  {{ email_header_includes }}
+  {{ reset_css_stylesheet }}
+  <style type="text/css">
+    body { margin:0; padding:0; background-color:#ffffff; font-family:Arial,sans-serif; }
+    table, td { mso-table-lspace:0pt; mso-table-rspace:0pt; }
+    img { border:0; outline:none; text-decoration:none; -ms-interpolation-mode:bicubic; }
+    .email-wrapper { width:100%; background-color:#ffffff; }
+    .email-container { max-width:600px; margin:0 auto; background-color:#ffffff; }
+    @media only screen and (max-width:620px) {
+      .email-container { width:100% !important; }
+      .hs_cos_wrapper_type_image_email img { width:100% !important; height:auto !important; }
+    }
+  </style>
+</head>
+<body>
+
+{% widget_block text "preview_text" overrideable=True, label="Preview Text" %}
+  {% widget_attribute "value" %}{% end_widget_attribute %}
+{% end_widget_block %}
+
+<div class="email-wrapper" style="background-color:#ffffff;">
+<table width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff">
+<tr><td align="center" bgcolor="#ffffff">
+<table width="600" cellpadding="0" cellspacing="0" border="0" class="email-container" bgcolor="#ffffff" style="max-width:600px;">
+
+  <tr>
+    <td>
+      {% dnd_area "main", label="Conteúdo do E-mail" %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 0, 'bottom': 0, 'left': 0, 'right': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "header",
+                path="@hubspot/image_email",
+                img={
+                  'src': 'https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-dentalvidas/dv-placeholder-header.png',
+                  'alt': 'DentalVidas',
+                  'width': 600
+                },
+                hs_enable_module_padding=False %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 24, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "banner_hero",
+                path="@hubspot/image_email",
+                img={
+                  'src': 'https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-dentalvidas/dv-placeholder-banner.png',
+                  'alt': 'Banner DentalVidas',
+                  'width': 600
+                },
+                hs_enable_module_padding=False %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 32, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "texto_intro",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table data-dv-recuo="1" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 72px;">
+                <p style="font-family:Arial,sans-serif;font-size:16px;color:#595959;line-height:1.4;text-align:center;margin:0 0 24px 0;">Olá, {{ contact.firstname }}!</p>
+                <p style="font-family:Arial,sans-serif;font-size:16px;color:#595959;line-height:1.4;text-align:center;margin:0;">Texto de abertura do e-mail.</p>
+                </td></tr></table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 24, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "texto_corpo",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table data-dv-recuo="1" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 72px;">
+                <p style="font-family:Arial,sans-serif;font-size:16px;color:#595959;line-height:1.4;text-align:center;margin:0;">Com a DentalVidas, você pode aproveitar <strong>uma condição especial</strong>.</p>
+                </td></tr></table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 24, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "bloco_lista",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table data-dv-recuo="1" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 32px;">
+                <table cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;">
+                  <tr><td valign="top" style="padding:11px 10px 0 0;"><div style="width:7px;height:7px;background-color:#59c5c7;border-radius:1px;font-size:0;line-height:0;">&nbsp;</div></td>
+                      <td style="font-family:Arial,sans-serif;font-size:16px;color:#1368b3;line-height:1.9;"><strong>Item:</strong> descrição</td></tr>
+                  <tr><td valign="top" style="padding:11px 10px 0 0;"><div style="width:7px;height:7px;background-color:#59c5c7;border-radius:1px;font-size:0;line-height:0;">&nbsp;</div></td>
+                      <td style="font-family:Arial,sans-serif;font-size:16px;color:#1368b3;line-height:1.9;"><strong>Item:</strong> descrição</td></tr>
+                </table>
+                </td></tr></table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 24, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "bloco_especial",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table data-dv-recuo="1" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 32px;">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr><td align="center"><img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-dentalvidas/dv-placeholder-oferta.png" alt="Destaque da oferta" width="368" style="display:block;margin:0 auto;max-width:100%;height:auto;" /></td></tr>
+                </table>
+                </td></tr></table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 24, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "texto_complementar",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table data-dv-recuo="1" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 72px;">
+                <p style="font-family:Arial,sans-serif;font-size:16px;color:#595959;line-height:1.4;text-align:center;margin:0;">Frase de apoio antes do botão.</p>
+                </td></tr></table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 24, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "cta_principal",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table data-dv-recuo="1" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 32px;">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr><td align="center">
+                    <table cellpadding="0" cellspacing="0" border="0" align="center">
+                      <tr><td align="center" bgcolor="#21a9e2" style="border-radius:25px;">
+                        <a href="https://www.dentalvidas.com.br/?utm_source=dentalvidas&utm_medium=emailhs&utm_campaign=" target="_blank" style="display:inline-block;background-color:#21a9e2;color:#ffffff;font-family:Arial,sans-serif;font-size:20px;font-weight:bold;line-height:24px;text-decoration:none;padding:12px 36px;border-radius:25px;"><span style="vertical-align:middle;color:#ffffff;">Quero aproveitar</span>&nbsp;&nbsp;<img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-dentalvidas/icone-mao-cta.png" alt="" width="24" height="24" style="display:inline-block;vertical-align:middle;border:0;width:24px;height:24px;" /></a>
+                      </td></tr>
+                    </table>
+                  </td></tr>
+                </table>
+                </td></tr></table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 12, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "cta_secundario",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table data-dv-recuo="1" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 32px;">
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr><td align="center">
+                    <table cellpadding="0" cellspacing="0" border="0" align="center">
+                      <tr><td align="center" bgcolor="#21a9e2" style="border-radius:25px;">
+                        <a href="https://www.dentalvidas.com.br/?utm_source=dentalvidas&utm_medium=emailhs&utm_campaign=" target="_blank" style="display:inline-block;background-color:#21a9e2;color:#ffffff;font-family:Arial,sans-serif;font-size:20px;font-weight:bold;line-height:24px;text-decoration:none;padding:12px 36px;border-radius:25px;"><span style="vertical-align:middle;color:#ffffff;">Saiba mais</span></a>
+                      </td></tr>
+                    </table>
+                  </td></tr>
+                </table>
+                </td></tr></table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 24, 'bottom': 32} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "texto_condicoes",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table data-dv-recuo="1" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 72px;">
+                <p style="font-family:Arial,sans-serif;font-size:13px;color:#595959;line-height:1.4;text-align:center;margin:0;">Condição válida para adesões no período de dd/mm/aaaa a dd/mm/aaaa.</p>
+                </td></tr></table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#003d9e", padding={'top': 0, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "footer_fixo",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#003d9e" style="background-color:#003d9e;">
+                  <tr>
+                    <td style="background-color:#003d9e;padding:40px 40px 40px 40px;">
+                      <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td align="left" valign="middle">
+                            <table cellpadding="0" cellspacing="0" border="0">
+                              <tr>
+                                <td valign="middle" style="padding-right:8px;"><img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-dentalvidas/icone-telefone.png" alt="" width="16" height="16" style="display:block;border:0;width:16px;height:16px;" /></td>
+                                <td valign="middle" style="font-family:Arial,sans-serif;font-size:16px;font-weight:bold;color:#ffffff;white-space:nowrap;">(31) 99311-4906</td>
+                              </tr>
+                            </table>
+                          </td>
+                          <td align="right" valign="middle">
+                            <table cellpadding="0" cellspacing="0" border="0">
+                              <tr>
+                                <td style="padding-left:14px;"><a href="https://www.facebook.com/dentalvidas" target="_blank"><img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-dentalvidas/social-facebook.png" alt="Facebook" width="20" height="20" style="display:block;border:0;width:20px;height:20px;" /></a></td>
+                                <td style="padding-left:14px;"><a href="https://www.instagram.com/dentalvidas/" target="_blank"><img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-dentalvidas/social-instagram.png" alt="Instagram" width="20" height="20" style="display:block;border:0;width:20px;height:20px;" /></a></td>
+                                <td style="padding-left:14px;"><a href="https://www.dentalvidas.com.br/?utm_source=dentalvidas&utm_medium=emailhs&utm_campaign=" target="_blank"><img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-dentalvidas/social-site.png" alt="Site DentalVidas" width="20" height="20" style="display:block;border:0;width:20px;height:20px;" /></a></td>
+                              </tr>
+                            </table>
+                          </td>
+                        </tr>
+                      </table>
+                      <p style="font-family:Arial,sans-serif;font-size:12px;color:#ffffff;line-height:1.4;margin:0;padding-top:16px;">
+                        Caso não queira mais receber nossos e-mails <a href="{{ unsubscribe_link }}" style="color:#38d7f2;text-decoration:underline;">Clique aqui</a>. Aguarde até 3 dias úteis para que seu contato seja retirado de nossa base de clientes. Para maiores informações, leia nosso <a href="https://www.dentalvidas.com.br/politica-de-privacidade" target="_blank" style="color:#38d7f2;text-decoration:underline;">Termo de Uso</a> e <a href="https://www.dentalvidas.com.br/politica-de-privacidade" target="_blank" style="color:#38d7f2;text-decoration:underline;">Política de Dados</a>.
+                      </p>
+                      <p style="font-family:Arial,sans-serif;font-size:12px;color:#ffffff;line-height:1.4;margin:0;">&nbsp;</p>
+                      <p style="font-family:Arial,sans-serif;font-size:12px;color:#ffffff;line-height:1.4;margin:0;"><a href="mailto:faleconosco@dentalvidas.com.br" style="color:#ffffff;text-decoration:none;">Faleconosco@dentalvidas.com.br</a></p>
+                      <p style="font-family:Arial,sans-serif;font-size:12px;color:#ffffff;line-height:1.4;margin:0;">{{ site_settings.company_street_address_1 }}, {{ site_settings.company_city }}, {{ site_settings.company_zip }}</p>
+                      <p style="font-family:Arial,sans-serif;font-size:12px;color:#ffffff;line-height:1.4;margin:0;">&nbsp;</p>
+                      <p style="font-family:Arial,sans-serif;font-size:12px;color:#ffffff;line-height:1.4;margin:0;">Responsável Técnico: Wanderson Lage CRO: 24186 MG</p>
+                    </td>
+                  </tr>
+                </table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+      {% end_dnd_area %}
+    </td>
+  </tr>
+</table>
+</td></tr>
+</table>
+</div>
+
+</body>
+</html>

@@ -1,5 +1,5 @@
 // ─── Modelo DentalVidas ──────────────────────────────────────────────────────
-// Template do Design Manager: /dentalvidas-base-template.html
+// Template do Design Manager: /dentalvidas-base-template-v2.html (sem cabeçalho fixo; a v1 é dos e-mails antigos)
 // E-mail base que o MCP clona: HUBSPOT_TEMPLATE_ID_DENTALVIDAS (ver README).
 // A DentalVidas usa a marca AmorSaúde (255144) no HubSpot, mas tem assinatura
 // e escritório próprios: o descadastro do rodapé cancela só "Marketing DentalVidas".
@@ -10,8 +10,10 @@ export const DV_SUBSCRIPTION_ID = "2851546055";   // Marketing DentalVidas
 export const DV_OFFICE_LOCATION_ID = "170688415851";
 
 export const DV_PLACEHOLDER_BANNER = `${ASSETS}/dv-placeholder-banner.png`;
+export const DV_PLACEHOLDER_HEADER = `${ASSETS}/dv-placeholder-header.png`;
 
 export const DV_WIDGETS = {
+  header:             { tipo: "image_email", funcao: "Cabeçalho do e-mail (logo). Exportar o header do Figma de cada e-mail, 600px de largura" },
   banner_hero:        { tipo: "image_email", funcao: "Banner/hero. Exportar a camada do hero no Figma (já com cantos arredondados e borda)" },
   texto_intro:        { tipo: "rich_text",   funcao: "Primeiros parágrafos, centralizados (Arial 16px #595959). Suporta {{ contact.firstname }}" },
   texto_corpo:        { tipo: "rich_text",   funcao: "Parágrafos seguintes do corpo, centralizados" },
@@ -47,7 +49,7 @@ export const DV_EXEMPLOS = {
 // Recuo lateral do Figma (texto ~440px de largura num e-mail de 600px). O MCP aplica
 // este invólucro a todo rich_text do miolo, então o HTML do bloco não precisa de margem.
 export function envolverBlocoDentalVidas(widget_key, html) {
-  if (widget_key === "footer_fixo" || !html) return html;
+  if (widget_key === "footer_fixo" || widget_key === "header" || !html) return html;
   if (html.includes('data-dv-recuo="1"')) return html;
   const lateral = widget_key.startsWith("texto") ? 72 : 32;
   return `<table data-dv-recuo="1" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:0 ${lateral}px;">

@@ -12,7 +12,7 @@ import {
   DV_WIDGETS, DV_SUBSCRIPTION_ID, DV_OFFICE_LOCATION_ID, gerarHtmlFooterDentalVidas, envolverBlocoDentalVidas,
 } from "./dentalvidas.js";
 
-const VERSION = "4.3.0";
+const VERSION = "4.4.0";
 
 const HUBSPOT_TOKEN = process.env.HUBSPOT_TOKEN;
 const SLACK_WEBHOOK_URL = process.env.SLACK_WEBHOOK_URL;
@@ -31,8 +31,9 @@ const hs = axios.create({
   headers: { Authorization: `Bearer ${HUBSPOT_TOKEN}`, "Content-Type": "application/json" },
 });
 
-// ─── Widget keys do template base (e-mail "AS | TEMPLATE BASE - V2", ID: 213581795902) ─────────────────────────
+// ─── Widget keys do template base (e-mail "AS | TEMPLATE BASE - V5 (header do Figma)", ID: 229356192912) ───────
 const TEMPLATE_WIDGETS = {
+  header:               { tipo: "image_email", funcao: "Cabeçalho do e-mail. Exportar o header do Figma de cada e-mail (600px de largura)" },
   banner_hero:          { tipo: "image_email", funcao: "Banner ou imagem hero da campanha" },
   texto_intro:          { tipo: "rich_text",   funcao: "Saudação, olá, texto introdutório. Suporta {{ contact.firstname }}" },
   bloco_icone_1:        { tipo: "rich_text",   funcao: "Ícone circular + subtítulo destacado como imagem (1º bloco)" },
@@ -257,8 +258,10 @@ async function checarFundoBranco(buffer) {
 const MODELOS = {
   amorsaude: {
     nome: "AmorSaúde (medicina e odontologia)",
-    emailBaseId: process.env.HUBSPOT_TEMPLATE_ID || "213581795902",
-    templatePath: "/amorsaude-base-template.html",
+    // v4.4: base sem cabeçalho fixo (o header vem do Figma). Variável nova de propósito:
+    // HUBSPOT_TEMPLATE_ID no Railway ainda aponta para a V2 (213581795902), com header teal fixo.
+    emailBaseId: process.env.HUBSPOT_BASE_AMORSAUDE || "229356192912",
+    templatePath: "/amorsaude-base-template-v5.html",
     widgets: TEMPLATE_WIDGETS,
     gerarFooter: gerarHtmlFooter,
     corFooter: "#ebeff0",
@@ -268,8 +271,8 @@ const MODELOS = {
   },
   dentalvidas: {
     nome: "DentalVidas",
-    emailBaseId: process.env.HUBSPOT_TEMPLATE_ID_DENTALVIDAS || "229242848061",
-    templatePath: "/dentalvidas-base-template.html",
+    emailBaseId: process.env.HUBSPOT_BASE_DENTALVIDAS || "229354146334",
+    templatePath: "/dentalvidas-base-template-v2.html",
     widgets: DV_WIDGETS,
     gerarFooter: gerarHtmlFooterDentalVidas,
     corFooter: "#003d9e",
@@ -326,11 +329,17 @@ server.tool(
    preenchendo os widgets existentes com o conteúdo de cada bloco identificado no Figma.
 
    MODELO (parâmetro "modelo"): o MCP não identifica sozinho.
-   • "amorsaude"   (padrão) → medicina e odontologia AmorSaúde: cabeçalho teal, rodapé AmorSaúde.
-   • "dentalvidas" → planos DentalVidas: cabeçalho fixo com o logo DentalVidas centralizado, rodapé azul #003d9e, remetente DentalVidas
+   • "amorsaude"   (padrão) → medicina e odontologia AmorSaúde: rodapé AmorSaúde.
+   • "dentalvidas" → planos DentalVidas: rodapé azul #003d9e, remetente DentalVidas
                      (planos@dentalvidas.com.br), assinatura "Marketing DentalVidas".
    Use "dentalvidas" quando o Figma/pedido for da DentalVidas (logo DV, rodapé azul, "planos").
    Se houver dúvida (ex.: campanha de odonto que cita dentes), PERGUNTE ao usuário antes de criar.
+
+   CABEÇALHO (v4.4): os templates NÃO têm mais cabeçalho fixo. O cabeçalho é o widget "header"
+   (image_email), sempre o PRIMEIRO bloco: exportar o header do Figma de cada e-mail (frame inteiro do
+   cabeçalho, 600px de largura, com fundo e logo) via exportar_figma_para_hubspot e passar em conteudo.src.
+   No Figma o header pode estar num frame irmão, fora do frame do e-mail: olhar a página toda.
+   Sem o bloco "header" o e-mail sai SEM cabeçalho (a resposta traz um aviso).
 
    ARQUITETURA v4:
    O footer é agora um widget do miolo (footer_fixo). O MCP o gera automaticamente
@@ -347,6 +356,7 @@ server.tool(
    6. Chamar esta tool com o array montado
 
    WIDGETS DO MODELO "dentalvidas" (usar widget_key exato):
+   • "header"             → image_email — cabeçalho exportado do Figma (primeiro bloco)
    • "banner_hero"        → image_email — hero; exportar a camada do hero (cantos arredondados e borda vêm na imagem)
    • "texto_intro"        → rich_text   — primeiros parágrafos, centralizados (Arial 16px #595959, line-height 1.4)
    • "texto_corpo"        → rich_text   — parágrafos seguintes, centralizados
@@ -361,6 +371,7 @@ server.tool(
    Links de DentalVidas: utm_source=dentalvidas&utm_medium=emailhs.
 
    WIDGETS DO MODELO "amorsaude" (usar widget_key exato):
+   • "header"               → image_email  — Cabeçalho exportado do Figma (primeiro bloco)
    • "banner_hero"          → image_email  — Banner/imagem hero. Usar conteudo.src + conteudo.alt
    • "texto_intro"          → rich_text    — Saudação, "Olá,", parágrafos iniciais. Suporta {{ contact.firstname }}
    • "bloco_icone_1"        → rich_text    — 1º ícone redondo + subtítulo destacado (imagem exportada do Figma)
@@ -383,8 +394,8 @@ server.tool(
    • O footer_fixo é sempre o último bloco e é adicionado automaticamente
 
    EXEMPLO DE MAPEAMENTO FIGMA → WIDGETS:
-   Figma tem: banner + olá + texto + botão vermelho + data + especialidades
-   Blocos:    banner_hero, texto_intro, texto_corpo, cta_principal, bloco_especial, bloco_especialidades
+   Figma tem: header + banner + olá + texto + botão vermelho + data + especialidades
+   Blocos:    header, banner_hero, texto_intro, texto_corpo, cta_principal, bloco_especial, bloco_especialidades
    (footer_fixo é adicionado automaticamente ao final)`,
   {
     modelo: z.enum(["amorsaude", "dentalvidas"]).optional().default("amorsaude").describe(
@@ -457,8 +468,9 @@ server.tool(
       const novasSecoes = [];
       const widgetsAtualizados = { ...widgetsOriginais };
 
-      // Montar blocos do miolo na ordem definida pelo Claude
-      for (const bloco of blocos) {
+      // Montar blocos do miolo na ordem definida pelo Claude (o header vai sempre no topo)
+      const blocosOrdenados = [...blocos.filter(b => b.widget_key === "header"), ...blocos.filter(b => b.widget_key !== "header")];
+      for (const bloco of blocosOrdenados) {
         const { widget_key, conteudo, cor_fundo_secao } = bloco;
         const secaoOriginal = secaoPorKey[widget_key];
 
@@ -572,6 +584,9 @@ server.tool(
             state: "DRAFT",
             utm_campaign: utm_campaign || null,
             widgets_usados: [...blocos.map(b => b.widget_key), "footer_fixo"],
+            ...(blocos.some(b => b.widget_key === "header") ? {} : {
+              aviso: "E-mail sem cabeçalho: nenhum bloco 'header' foi enviado. Se o Figma tem cabeçalho, exporte-o e atualize o e-mail.",
+            }),
             total_secoes: novasSecoes.length,
             editUrl,
           }, null, 2),
@@ -1233,7 +1248,7 @@ app.get("/health", (_req, res) => res.json({ status: "ok", version: VERSION }));
 
 app.listen(PORT, () => {
   console.log(`✅ HubSpot MCP v${VERSION} rodando na porta ${PORT}`);
-  console.log(`   Template base: ${process.env.HUBSPOT_TEMPLATE_ID || "213581795902"}`);
+  console.log(`   Bases: ${NOMES_MODELOS.map(m => `${m}=${MODELOS[m].emailBaseId}`).join(", ")}`);
   console.log(`   Tools: montar_email_hibrido, inspecionar_secoes, inspecionar_widgets, listar_emails, atualizar_email_rascunho, upload_asset, exportar_figma_para_hubspot, debug_email_raw, notificar_crm, inspecionar_links, atualizar_links, substituir_imagem`);
   for (const m of NOMES_MODELOS) console.log(`   Modelo ${m}: base ${MODELOS[m].emailBaseId} | widgets: ${Object.keys(MODELOS[m].widgets).join(", ")}`);
 });

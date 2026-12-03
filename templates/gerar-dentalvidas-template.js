@@ -1,11 +1,12 @@
-// Gera templates/dentalvidas-base-template.html a partir de dentalvidas.js,
+// Gera templates/dentalvidas-base-template-v2.html a partir de dentalvidas.js,
 // para o rodapé e os exemplos do template serem os mesmos que o MCP escreve.
 // Uso: node templates/gerar-dentalvidas-template.js
 import { writeFileSync } from "node:fs";
-import { DV_PLACEHOLDER_BANNER, DV_EXEMPLOS, gerarHtmlFooterDentalVidas, envolverBlocoDentalVidas } from "../dentalvidas.js";
+import { DV_PLACEHOLDER_BANNER, DV_PLACEHOLDER_HEADER, DV_EXEMPLOS, gerarHtmlFooterDentalVidas, envolverBlocoDentalVidas } from "../dentalvidas.js";
 
 // [widget_key, padding top, padding bottom]
 const SECOES = [
+  ["header", 0, 0],
   ["banner_hero", 24, 0],
   ["texto_intro", 32, 0],
   ["texto_corpo", 24, 0],
@@ -23,12 +24,13 @@ const recuo = (txt, n) => txt.trim().split("\n").map(l => " ".repeat(n) + l).joi
 function secao([key, top, bottom]) {
   const bg = key === "footer_fixo" ? "#003d9e" : "#ffffff";
   let modulo;
-  if (key === "banner_hero") {
-    modulo = `            {% dnd_module "banner_hero",
+  if (key === "banner_hero" || key === "header") {
+    const ehHeader = key === "header";
+    modulo = `            {% dnd_module "${key}",
                 path="@hubspot/image_email",
                 img={
-                  'src': '${DV_PLACEHOLDER_BANNER}',
-                  'alt': 'Banner DentalVidas',
+                  'src': '${ehHeader ? DV_PLACEHOLDER_HEADER : DV_PLACEHOLDER_BANNER}',
+                  'alt': '${ehHeader ? "DentalVidas" : "Banner DentalVidas"}',
                   'width': 600
                 },
                 hs_enable_module_padding=False %}
@@ -45,7 +47,8 @@ ${recuo(corpo, 16)}
               {% end_module_attribute %}
             {% end_dnd_module %}`;
   }
-  return `        {% dnd_section background_color="${bg}", padding={'top': ${top}, 'bottom': ${bottom}} %}
+  const lados = key === "header" ? ", 'left': 0, 'right': 0" : "";
+  return `        {% dnd_section background_color="${bg}", padding={'top': ${top}, 'bottom': ${bottom}${lados}} %}
           {% dnd_column width=12 %}
 ${modulo}
           {% end_dnd_column %}
@@ -57,15 +60,16 @@ const template = `<!--
   isAvailableForNewContent: true
 -->
 {#
-  DentalVidas — Template Base de E-mail (v1)
+  DentalVidas — Template Base de E-mail (v2)
   Design Manager → HTML + HubL → Email
   Gerado por templates/gerar-dentalvidas-template.js (repo MCP-email-hubspot). Não editar à mão:
   altere dentalvidas.js e gere de novo.
 
-  HEADER FIXO (HTML puro): logo DentalVidas 164x29 centralizado, fundo branco, 10px acima e abaixo
-  (Figma "Frame 21", node 45:376). Depois dele vem o hero (cantos arredondados vêm na imagem exportada).
+  SEM HEADER FIXO (v2, dez/2026): o cabeçalho é o widget "header" (image_email), o primeiro do miolo,
+  exportado do Figma de cada e-mail pelo MCP. A v1 (/dentalvidas-base-template.html, logo fixo) segue em
+  uso pelos e-mails antigos: não editar.
   DnD AREA "main" editável via API. Widgets:
-  banner_hero, texto_intro, texto_corpo, bloco_lista, bloco_especial, texto_complementar,
+  header, banner_hero, texto_intro, texto_corpo, bloco_lista, bloco_especial, texto_complementar,
   cta_principal, cta_secundario, texto_condicoes, footer_fixo.
   O footer_fixo é reescrito pelo MCP em cada e-mail com as UTMs da campanha.
   Descadastro: {{ unsubscribe_link }} sobre a assinatura "Marketing DentalVidas" do e-mail base.
@@ -103,16 +107,6 @@ const template = `<!--
 <tr><td align="center" bgcolor="#ffffff">
 <table width="600" cellpadding="0" cellspacing="0" border="0" class="email-container" bgcolor="#ffffff" style="max-width:600px;">
 
-  <!-- HEADER FIXO — logo DentalVidas, sem link e sem UTM -->
-  <tr>
-    <td align="center" bgcolor="#ffffff" style="background-color:#ffffff;padding:30px 0 10px 0;line-height:0;font-size:0;">
-      <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-dentalvidas/logo-dentalvidas-header.png"
-           alt="DentalVidas — O plano certo pra viver sorrindo"
-           width="164" height="29"
-           style="display:block;width:164px;height:29px;border:0;outline:0;margin:0 auto;" />
-    </td>
-  </tr>
-
   <tr>
     <td>
       {% dnd_area "main", label="Conteúdo do E-mail" %}
@@ -131,6 +125,6 @@ ${SECOES.map(secao).join("\n\n")}
 </html>
 `;
 
-const destino = new URL("./dentalvidas-base-template.html", import.meta.url);
+const destino = new URL("./dentalvidas-base-template-v2.html", import.meta.url);
 writeFileSync(destino, template);
 console.log("ok:", destino.pathname);

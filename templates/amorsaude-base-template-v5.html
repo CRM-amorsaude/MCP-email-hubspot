@@ -1,0 +1,463 @@
+<!--
+  templateType: "email"
+  isAvailableForNewContent: true
+-->
+{#
+  AmorSaúde — Template Base de E-mail (v5)
+  Design Manager → HTML + HubL → Email
+
+  ARQUITETURA v5 (dez/2026):
+  SEM HEADER FIXO: o cabeçalho é o widget "header" (image_email), o primeiro do miolo.
+  Cada e-mail traz o cabeçalho exportado do seu Figma (o MCP preenche).
+  A v4 (/amorsaude-base-template.html, com header teal fixo) segue em uso pelos e-mails antigos: não editar.
+  DnD AREA "main"          ← Editável via API
+                              Widgets: header, banner_hero, texto_intro, bloco_icone_1,
+                              texto_corpo, bloco_icone_2, cta_principal,
+                              texto_blog, cta_secundario, bloco_especial,
+                              bloco_especialidades, footer_fixo ← NOVO
+                              
+  FOOTER: movido para dentro do miolo como widget footer_fixo.
+  O MCP preenche as UTMs diretamente no HTML do widget, por e-mail.
+  O template não contém mais URLs com utm_campaign — zero risco de conflito.
+#}
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>
+  <meta http-equiv="X-UA-Compatible" content="IE=edge"/>
+  <meta name="x-apple-disable-message-reformatting">
+  {{ dnd_area_stylesheet }}
+  {{ email_header_includes }}
+  {{ reset_css_stylesheet }}
+  <style type="text/css">
+    body { margin:0; padding:0; background-color:#ffffff; font-family:Arial,sans-serif; }
+    table, td { mso-table-lspace:0pt; mso-table-rspace:0pt; }
+    img { border:0; outline:none; text-decoration:none; -ms-interpolation-mode:bicubic; }
+    .email-wrapper { width:100%; background-color:#ffffff; }
+    .email-container { max-width:600px; margin:0 auto; background-color:#ffffff; }
+    @media only screen and (max-width:620px) {
+      .email-container { width:100% !important; }
+
+      /* ── RESPONSIVO MOBILE ── */
+
+      /* Ocultar versão desktop / mostrar mobile */
+      .mobile-td    { display:block !important; width:100% !important; }
+
+      /* Footer A mobile: empilhar Amorzito e Mapa */
+      .footer-amorzito-mobile { display:block !important; width:100% !important; text-align:center !important; padding-right:0 !important; }
+
+      /* Footer especialidades mobile: 2 colunas */
+      .esp-btn-mobile { width:48% !important; display:inline-block !important; }
+
+      /* Footer B mobile: redes sociais em bloco */
+      .footer-social-row { display:block !important; }
+
+      /* CTAs mobile: empilhar */
+      .cta-mobile-td { display:block !important; width:100% !important; padding-right:0 !important; padding-bottom:6px !important; }
+      .cta-mobile-td a { display:block !important; text-align:center !important; width:100% !important; box-sizing:border-box !important; }
+    }
+  </style>
+</head>
+<body>
+
+{% widget_block text "preview_text" overrideable=True, label="Preview Text" %}
+  {% widget_attribute "value" %}{% end_widget_attribute %}
+{% end_widget_block %}
+
+<div class="email-wrapper" style="background-color:#ffffff;">
+<table width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff">
+<tr><td align="center" bgcolor="#ffffff">
+<table width="600" cellpadding="0" cellspacing="0" border="0" class="email-container" bgcolor="#ffffff" style="max-width:600px;">
+
+  <!-- ═══════════════════════════════════════
+       MIOLO — DnD Area editável via API
+  ═══════════════════════════════════════ -->
+  <tr>
+    <td>
+      {% dnd_area "main", label="Conteúdo do E-mail" %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 0, 'bottom': 0, 'left': 0, 'right': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "header",
+                path="@hubspot/image_email",
+                img={
+                  'src': 'https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/placeholders/as-placeholder-header.png',
+                  'alt': 'AmorSaúde',
+                  'width': 600
+                },
+                hs_enable_module_padding=False %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 35, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "banner_hero",
+                path="@hubspot/image_email",
+                img={
+                  'src': 'https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/placeholders/as-placeholder-banner.png',
+                  'alt': 'Banner AmorSaúde',
+                  'width': 600
+                },
+                hs_enable_module_padding=False %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 32, 'bottom': 16} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "texto_intro",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <p style="font-family:Arial,sans-serif;font-size:16px;color:#595959;line-height:1.6;margin:0 0 12px 0;">Olá,</p>
+                <p style="font-family:Arial,sans-serif;font-size:16px;color:#595959;line-height:1.6;margin:0;">Conteúdo introdutório do e-mail.</p>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 8, 'bottom': 8} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "bloco_icone_1",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr><td align="center" style="padding:8px 0;">
+                    <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/placeholders/as-placeholder-icone.png"
+                         alt="Ícone" width="100" style="display:block;margin:0 auto;" />
+                  </td></tr>
+                  <tr><td align="center" style="padding:4px 0 16px 0;">
+                    <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/placeholders/as-placeholder-destaque.png"
+                         alt="Destaque" width="400" style="display:block;margin:0 auto;" />
+                  </td></tr>
+                </table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 16, 'bottom': 16} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "texto_corpo",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <p style="font-family:Arial,sans-serif;font-size:16px;color:#595959;line-height:1.6;margin:0;">Texto do corpo do e-mail.</p>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 8, 'bottom': 8} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "bloco_icone_2",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr><td align="center" style="padding:8px 0;">
+                    <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/placeholders/as-placeholder-icone-2.png"
+                         alt="Ícone 2" width="100" style="display:block;margin:0 auto;" />
+                  </td></tr>
+                  <tr><td align="center" style="padding:4px 0 16px 0;">
+                    <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/placeholders/as-placeholder-destaque-2.png"
+                         alt="Destaque 2" width="450" style="display:block;margin:0 auto;" />
+                  </td></tr>
+                </table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 8, 'bottom': 8} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "cta_principal",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr><td align="center" style="padding:8px 32px;">
+                    <table cellpadding="0" cellspacing="0" border="0" width="504">
+                      <tr>
+                        <td align="center" bgcolor="#da473f" style="border-radius:12px;">
+                          <a href="https://paciente.amorsaude.com.br/agendar_consulta?utm_medium=emailhs&utm_source=Amorsaude&utm_campaign=" target="_blank"
+                             style="display:inline-block;background-color:#da473f;color:#ffffff;font-family:Arial,sans-serif;font-size:18px;font-weight:bold;text-decoration:none;padding:18px 28px;border-radius:12px;width:448px;box-sizing:border-box;text-align:center;">
+                            Quero agendar uma consulta
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td></tr>
+                </table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 8, 'bottom': 8} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "texto_blog",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <p style="font-family:Arial,sans-serif;font-size:16px;color:#595959;line-height:1.6;margin:0;">Texto secundário / chamada para o blog.</p>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 0, 'bottom': 16} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "cta_secundario",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr><td align="center" style="padding:8px 32px;">
+                    <table cellpadding="0" cellspacing="0" border="0" width="504">
+                      <tr>
+                        <td align="center" bgcolor="#0054db" style="border-radius:12px;">
+                          <a href="https://blog.amorsaude.com.br/?utm_source=Amorsaude&utm_medium=emailhs&utm_campaign=" target="_blank"
+                             style="display:inline-block;background-color:#0054db;color:#ffffff;font-family:Arial,sans-serif;font-size:18px;font-weight:bold;text-decoration:none;padding:18px 28px;border-radius:12px;width:448px;box-sizing:border-box;text-align:center;">
+                            Quero ler o conteúdo no blog
+                          </a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td></tr>
+                </table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 8, 'bottom': 16} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "bloco_especial",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr><td align="center" style="padding:8px 0 4px 0;">
+                    <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/placeholders/as-placeholder-icone-especial.png"
+                         alt="Ícone especial" width="52" style="display:block;margin:0 auto;" />
+                  </td></tr>
+                  <tr><td align="center">
+                    <p style="font-family:Arial,sans-serif;font-size:16px;color:#595959;text-align:center;margin:4px 0 0 0;">Data da campanha</p>
+                    <p style="font-family:Arial,sans-serif;font-size:16px;font-weight:bold;color:#0054db;text-align:center;margin:4px 0 0 0;">Nome do evento</p>
+                  </td></tr>
+                </table>
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        {% dnd_section background_color="#ffffff", padding={'top': 0, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "bloco_especialidades",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}{% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+        <!-- ═══════════════════════════════════════
+             FOOTER FIXO — widget do miolo (v4)
+             UTMs preenchidas pelo MCP no momento da criação de cada e-mail.
+             Estrutura visual idêntica ao footer anterior.
+        ═══════════════════════════════════════ -->
+        {% dnd_section background_color="#ebeff0", padding={'top': 0, 'bottom': 0} %}
+          {% dnd_column width=12 %}
+            {% dnd_module "footer_fixo",
+                path="@hubspot/rich_text",
+                hs_enable_module_padding=False %}
+              {% module_attribute "html" %}
+
+                <!-- Footer A — Amorzito + Mapa -->
+                <table width="600" cellpadding="0" cellspacing="0" border="0" style="background-color:#ebeff0;">
+                  <tr>
+                    <td style="background-color:#ebeff0;padding:28px 48px 0 48px;">
+                      <table class="esp-amorzito" width="504" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td class="esp-amorzito-td" width="244" valign="middle"
+                              style="width:244px;padding-right:50px;padding-bottom:12px;">
+                            <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/Frame%201321314360.png"
+                                 alt="Amorzito — Cuidando de você" width="244"
+                                 style="display:block;width:244px;max-width:100%;height:auto;border-radius:10px;" />
+                          </td>
+                          <td class="esp-amorzito-td" width="210" valign="middle"
+                              style="width:210px;text-align:center;">
+                            <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/especialidades-mapa-brasil.png"
+                                 alt="Mapa do Brasil" width="62"
+                                 style="display:block;margin:0 auto 8px auto;width:62px;height:auto;" />
+                            <p style="font-family:Arial,sans-serif;font-size:12px;color:#56c5d0;font-weight:600;text-align:center;margin:0;line-height:1.4;">
+                              Atendimento nas principais áreas<br>
+                              de atuações com o mais preparado<br>
+                              quadro médico do Brasil.
+                            </p>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+
+                  <!-- Botões especialidades -->
+                  <tr>
+                    <td style="background-color:#ebeff0;padding:16px 48px 24px 48px;">
+                      <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td class="esp-btn-td" width="115" style="padding-right:15px;padding-bottom:8px;">
+                            <a href="https://amorsaude.com.br/medicina/?utm_source=Amorsaude&utm_medium=emailhs&utm_campaign=" target="_blank" style="display:block;line-height:0;font-size:0;">
+                              <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/btn-medicina.png"
+                                   alt="Medicina" width="115" style="display:block;width:100%;max-width:130px;height:auto;border:0;" />
+                            </a>
+                          </td>
+                          <td class="esp-btn-td" width="115" style="padding-right:15px;padding-bottom:8px;">
+                            <a href="https://amorsaude.com.br/odontologia/?utm_source=Amorsaude&utm_medium=emailhs&utm_campaign=" target="_blank" style="display:block;line-height:0;font-size:0;">
+                              <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/btn-odontologia.png"
+                                   alt="Odontologia" width="115" style="display:block;width:100%;max-width:130px;height:auto;border:0;" />
+                            </a>
+                          </td>
+                          <td class="esp-btn-td" width="115" style="padding-right:15px;padding-bottom:8px;">
+                            <a href="https://mkt.amorsaude.com.br/as-redirect?campanha=exame&unidade={{ contact.unidade_de_interesse___procedimento }}" target="_blank" style="display:block;line-height:0;font-size:0;">
+                              <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/btn-exames.png"
+                                   alt="Exames" width="115" style="display:block;width:100%;max-width:130px;height:auto;border:0;" />
+                            </a>
+                          </td>
+                          <td class="esp-btn-td" width="115" style="padding-bottom:8px;">
+                            <a href="https://api.whatsapp.com/send/?phone=16997303972&text=Ol%C3%A1,%20quero%20conversar%20sobre%20cirurgias" target="_blank" style="display:block;line-height:0;font-size:0;">
+                              <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/btn-cirurgias.png"
+                                   alt="Cirurgias" width="115" style="display:block;width:100%;max-width:130px;height:auto;border:0;" />
+                            </a>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- Footer B — Redes sociais + Blog + Site -->
+                <table width="600" cellpadding="0" cellspacing="0" border="0" style="background-color:#56c5d0;">
+                  <tr>
+                    <td style="background-color:#56c5d0;padding:18px 24px 10px 24px;">
+                      <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td valign="middle">
+                            <table cellpadding="0" cellspacing="0" border="0">
+                              <tr>
+                                <td valign="middle" style="padding-right:8px;">
+                                  <p style="font-family:Arial,sans-serif;font-size:12px;font-weight:bold;color:#1b5a64;margin:0;white-space:nowrap;">Acesse nossas redes sociais.</p>
+                                </td>
+                                <td valign="middle" style="padding-right:8px;">
+                                  <a href="https://www.facebook.com/amorsaudebrasil/?utm_source=Amorsaude&utm_medium=emailhs&utm_campaign=" target="_blank" style="display:block;line-height:0;">
+                                    <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/social-icons/social-facebook.png" alt="Facebook" width="13" height="13" style="display:block;border:0;" />
+                                  </a>
+                                </td>
+                                <td valign="middle" style="padding-right:8px;">
+                                  <a href="https://www.youtube.com/channel/UCd9oI3h_8AjFyrz2ljDSEFg/?utm_source=Amorsaude&utm_medium=emailhs&utm_campaign=" target="_blank" style="display:block;line-height:0;">
+                                    <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/social-icons/social-youtube.png" alt="YouTube" width="18" height="13" style="display:block;border:0;" />
+                                  </a>
+                                </td>
+                                <td valign="middle" style="padding-right:8px;">
+                                  <a href="https://www.linkedin.com/company/amorsaudebrasil/?utm_source=Amorsaude&utm_medium=emailhs&utm_campaign=" target="_blank" style="display:block;line-height:0;">
+                                    <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/social-icons/social-linkedin.png" alt="LinkedIn" width="13" height="13" style="display:block;border:0;" />
+                                  </a>
+                                </td>
+                                <td valign="middle">
+                                  <a href="https://www.instagram.com/amorsaudebrasil/?utm_source=Amorsaude&utm_medium=emailhs&utm_campaign=" target="_blank" style="display:block;line-height:0;">
+                                    <img src="https://5338832.fs1.hubspotusercontent-na1.net/hubfs/5338832/crm-emails/template-base/social-icons/social-instagram.png" alt="Instagram" width="13" height="13" style="display:block;border:0;" />
+                                  </a>
+                                </td>
+                              </tr>
+                            </table>
+                          </td>
+                          <td align="right" valign="middle">
+                            <table cellpadding="0" cellspacing="0" border="0">
+                              <tr>
+                                <td style="padding-right:8px;">
+                                  <a href="https://blog.amorsaude.com.br/?utm_source=Amorsaude&utm_medium=emailhs&utm_campaign=" target="_blank"
+                                     style="display:inline-block;background-color:#ffffff;color:#56c5d0;font-family:Arial,sans-serif;font-size:11px;font-weight:bold;padding:5px 14px;border-radius:5px;text-decoration:none;">Blog</a>
+                                </td>
+                                <td>
+                                  <a href="https://amorsaude.com.br/?utm_source=Amorsaude&utm_medium=emailhs&utm_campaign=" target="_blank"
+                                     style="display:inline-block;background-color:#ffffff;color:#56c5d0;font-family:Arial,sans-serif;font-size:11px;font-weight:bold;padding:5px 14px;border-radius:5px;text-decoration:none;">Site</a>
+                                </td>
+                              </tr>
+                            </table>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+
+                  <!-- Footer C — CTAs de agendamento -->
+                  <tr>
+                    <td style="background-color:#56c5d0;padding:8px 24px 10px 24px;">
+                      <table cellpadding="0" cellspacing="0" border="0" width="100%">
+                        <tr>
+                          <td class="cta-td" style="padding-right:6px;padding-bottom:4px;white-space:nowrap;">
+                            <a href="https://paciente.amorsaude.com.br/agendar_consulta?utm_medium=emailhs&utm_source=Amorsaude&utm_campaign=" target="_blank"
+                               style="display:inline-block;background-color:#da473f;color:#ffffff;font-family:Arial,sans-serif;font-size:10px;font-weight:bold;padding:5px 14px;border-radius:4px;text-decoration:none;">Consulta presencial</a>
+                          </td>
+                          <td class="cta-td" style="padding-right:6px;padding-bottom:4px;white-space:nowrap;">
+                            <a href="https://telemedicinaamorsaude.agendar.cc/?utm_medium=emailhs&utm_source=Amorsaude&utm_campaign=" target="_blank"
+                               style="display:inline-block;background-color:#da473f;color:#ffffff;font-family:Arial,sans-serif;font-size:10px;font-weight:bold;padding:5px 14px;border-radius:4px;text-decoration:none;">Consulta por chamada de vídeo</a>
+                          </td>
+                          <td class="cta-td" style="padding-bottom:4px;white-space:nowrap;">
+                            <a href="https://amorsaude.com.br/unidades/?utm_source=Amorsaude&utm_medium=emailhs&utm_campaign=" target="_blank"
+                               style="display:inline-block;background-color:#da473f;color:#ffffff;font-family:Arial,sans-serif;font-size:10px;font-weight:bold;padding:5px 14px;border-radius:4px;text-decoration:none;">Mapa de clínicas</a>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+
+                  <!-- Footer D — Legal + descadastro -->
+                  <tr>
+                    <td style="background-color:#56c5d0;padding:8px 24px 24px 24px;">
+                      <p style="font-family:Arial,sans-serif;font-size:9px;color:#1b5a64;line-height:1.4;margin:0 0 4px 0;">
+                        Caso não queira mais receber nossos e-mails <a href="{{ unsubscribe_link }}" style="color:#1b5a64;font-weight:bold;text-decoration:underline;">Clique aqui</a>. Aguarde até 3 dias úteis para que seu contato seja retirado de nossa base de clientes. Para maiores informações, leia nosso <a href="https://www.amorsaude.com.br/politica-de-privacidade/" style="color:#1b5a64;font-weight:bold;text-decoration:underline;">Termo de Uso</a> e <a href="https://www.amorsaude.com.br/politica-de-privacidade/" style="color:#1b5a64;font-weight:bold;text-decoration:underline;">Política de Dados</a>.
+                      </p>
+                      <p style="font-family:Arial,sans-serif;font-size:9px;color:#1b5a64;line-height:1.4;margin:0 0 4px 0;">&nbsp;</p>
+                      <p style="font-family:Arial,sans-serif;font-size:9px;color:#1b5a64;line-height:1.4;margin:0 0 4px 0;">
+                        *AmorSaúde não comercializa <strong>CONVÊNIOS</strong> nem <strong>CARTÕES DE DESCONTO</strong>, sendo sua atuação exclusivamente em medicina, odontologia e exames.
+                      </p>
+                      <p style="font-family:Arial,sans-serif;font-size:9px;color:#1b5a64;line-height:1.4;margin:0 0 4px 0;">&nbsp;</p>
+                      <p style="font-family:Arial,sans-serif;font-size:9px;color:#1b5a64;line-height:1.4;margin:0 0 4px 0;">
+                        <strong>AmorSaúde</strong><br>
+                        Rua Magid Antônio Calil, 176 - Jardim Botânico, Ribeirão Preto, São Paulo 14021-644, Brasil.
+                      </p>
+                      <p style="font-family:Arial,sans-serif;font-size:9px;color:#1b5a64;line-height:1.4;margin:0 0 4px 0;">&nbsp;</p>
+                      <p style="font-family:Arial,sans-serif;font-size:9px;color:#1b5a64;line-height:1.4;margin:0 0 4px 0;">
+                        Responsáveis Técnicos:<br>
+                        Alexandre Pimenta CRM 51971 MG | Wanderson Lage CRO: 24186 MG
+                      </p>
+                      <p style="font-family:Arial,sans-serif;font-size:9px;color:#1b5a64;line-height:1.4;margin:0 0 4px 0;">&nbsp;</p>
+                      <p style="font-family:Arial,sans-serif;font-size:9px;color:#1b5a64;line-height:1.4;margin:0;">
+                        {{ site_settings.company_name }}, {{ site_settings.company_street_address_1 }}, {{ site_settings.company_city }}, {{ site_settings.company_state }} {{ site_settings.company_zip }}<br>
+                        <a href="{{ unsubscribe_link_all }}" style="color:#1b5a64;text-decoration:underline;">Descadastrar de todos os e-mails</a> | <a href="{{ unsubscribe_link }}" style="color:#1b5a64;text-decoration:underline;">Gerenciar preferências</a>
+                      </p>
+                    </td>
+                  </tr>
+                </table>
+
+              {% end_module_attribute %}
+            {% end_dnd_module %}
+          {% end_dnd_column %}
+        {% end_dnd_section %}
+
+      {% end_dnd_area %}
+    </td>
+  </tr>
+
+</table>
+</td></tr>
+</table>
+</div>
+
+</body>
+</html>
